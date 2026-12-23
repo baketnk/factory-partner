@@ -152,9 +152,7 @@ def play(game, cfg, *, schedule=None):
         if state.get("messages"):
             goal = state["messages"][-1].strip()
             if goal.lower() == 'budget':
-                b = schedule.budget.snapshot()
-                game.call('say', message='Calls left: ' + ', '.join(
-                    f"{k} {v['remaining']}/{v['limit']}" for k,v in b.items()))
+                game.call('say', message=schedule.budget.summary())
                 continue
             history.clear()
             schedule.reset()

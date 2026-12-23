@@ -19,7 +19,7 @@ cloud endpoint is selected automatically; the example uses loopback.
   Escalation uses the next available turn, not an extra call. A successful
   constant turn or a heavy turn clears the stall streak; a new goal resets
   cadence and streak. Finished errands and model API errors don't escalate.
-- `[heavy].max_calls` is required (1 through `limit`). It counts every heavy
+- `[heavy]` requires `max_calls`, `calls_per_hour`, or both. Count every heavy
   attempt, including errors and results discarded after a stop or disconnect.
   It is shared across goals and does not reset on reconnect. After it runs out,
   automatic scheduling uses only constant turns. Each heavy attempt also
@@ -45,9 +45,21 @@ steps = 8
 [constant]
 max_calls = 500
 [heavy]
-max_calls = 80
+calls_per_hour = 40
 every = 4
 ```
+
+`calls_per_hour` (1–100000) works independently on either planner. It counts
+attempts in the trailing 3600 seconds of real time, not game ticks or fixed
+clock hours. Bursts are allowed. Each slot returns exactly one hour after
+its call. There is no reset at the top of the hour. If the heavy window is
+full, ordinary turns use constant until capacity returns. A blocked explicit
+heavy request is refused. A capped constant turn stops the goal; retry it
+later rather than silently spending heavy calls. `!bot budget` reports time
+to retry. In `call_budget` the rate-limited roles also include `calls_per_hour`,
+`used_last_hour`, and `retry_seconds` (0 if not temporarily blocked).
+Windows are in memory per role per launch, not account-wide. Restarting
+clears them. A matching `max_calls` remains a separate per-launch ceiling.
 
 The first cap reached wins. Constant defaults to the shared limit. Exhausting
 constant does **not** buy extra heavy calls: that goal pauses, and a player can

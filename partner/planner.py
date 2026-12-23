@@ -1,5 +1,9 @@
 """Choose one full planner per turn; keep heavy usage local to this launch."""
 
+import time
+from collections import deque
+from math import ceil
+
 
 def constant_model(cfg):
     return cfg["constant"] if "constant" in cfg else cfg["primary"]
@@ -28,27 +32,81 @@ def _chat_model(table, label):
 
 class CallBudget:
     """Per-launch call counts, independent of provider and model identity."""
-    def __init__(self, cfg):
-        limit = _integer(cfg, 'limit', 1, 100000)
-        self.caps = {
-            'total': limit,
-            'constant': _integer(constant_model(cfg), 'max_calls', 1, limit, default=limit),
-            'heavy': _integer(cfg['heavy'], 'max_calls', 1, limit) if 'heavy' in cfg else 0,
-        }
+
+    def __init__(self, cfg, clock=time.monotonic):
+        limit = _integer(cfg, "limit", 1, 100000)
+        self.clock = clock
+        self.caps = {"total": limit, "heavy": 0}
+        self.hourly = {}
+        self.recent = {}
+        for role, table in [
+            ("constant", constant_model(cfg)),
+            ("heavy", cfg.get("heavy")),
+        ]:
+            if table is None and role == "heavy":
+                continue
+            if "calls_per_hour" in table:
+                self.hourly[role] = _integer(table, "calls_per_hour", 1, 100000)
+                self.recent[role] = deque()
+            elif role == "heavy" and "max_calls" not in table:
+                raise ValueError("[heavy] requires max_calls or calls_per_hour")
+            self.caps[role] = _integer(table, "max_calls", 1, limit, default=limit)
         self.used = dict.fromkeys(self.caps, 0)
 
+    def _status(self, role, now):
+        left = min(
+            self.caps[role] - self.used[role], self.caps["total"] - self.used["total"]
+        )
+        state = dict(limit=self.caps[role], used=self.used[role], remaining=left)
+        if role in self.hourly:
+            q = self.recent[role]
+            while q and q[0] <= now - 3600:
+                q.popleft()
+            available = self.hourly[role] - len(q)
+            state.update(
+                calls_per_hour=self.hourly[role],
+                used_last_hour=len(q),
+                remaining=min(left, available),
+                retry_seconds=ceil(3600 - (now - q[0]))
+                if left and not available
+                else 0,
+            )
+        return state
+
     def left(self, role):
-        return min(self.caps[role] - self.used[role], self.caps['total'] - self.used['total'])
+        return self._status(role, self.clock())["remaining"]
 
     def charge(self, role):
-        if role not in ('constant', 'heavy') or not self.left(role):
-            raise ValueError(f'{role} planner budget reached')
+        if role not in ("constant", "heavy"):
+            raise ValueError("Unknown planner role")
+        now = self.clock()
+        status = self._status(role, now)
+        if not status["remaining"]:
+            wait = status.get("retry_seconds")
+            if wait:
+                raise ValueError(f"{role} hourly limit reached. Retry in {wait}s.")
+            raise ValueError(f"{role} planner budget reached")
+        if role in self.hourly:
+            self.recent[role].append(now)
         self.used[role] += 1
-        self.used['total'] += 1
+        self.used["total"] += 1
 
     def snapshot(self):
-        return {k: dict(limit=v, used=self.used[k], remaining=self.left(k))
-                for k, v in self.caps.items()}
+        now = self.clock()
+        return {k: self._status(k, now) for k in self.caps}
+
+    def summary(self):
+        def describe(k, v):
+            if "calls_per_hour" not in v:
+                return f"{k} {v['remaining']}/{v['limit']}"
+            delay = v["retry_seconds"]
+            return f"{k} {v['remaining']} ({v['calls_per_hour']}/h)" + (
+                f" retry {delay}s" if delay else ""
+            )
+
+        return "Calls left: " + ", ".join(
+            describe(k, v) for k, v in self.snapshot().items()
+        )
 
 
 class Schedule:
@@ -71,7 +129,7 @@ class Schedule:
 
     @property
     def remaining(self):
-        return self.budget.left('heavy')
+        return self.budget.left("heavy")
 
     def reset(self):
         self.attempts = self.stalls = 0
@@ -81,13 +139,13 @@ class Schedule:
             self.escalate_after and self.stalls >= self.escalate_after
         )
         if self.remaining and (explicit or scheduled):
-            self.budget.charge('heavy')
+            self.budget.charge("heavy")
             self.attempts += 1
             self.stalls = 0
             return self.heavy, True
         if explicit:
-            raise ValueError('Heavy planner unavailable or out of turns.')
-        self.budget.charge('constant')
+            raise ValueError("Heavy planner unavailable or out of turns.")
+        self.budget.charge("constant")
         self.attempts += 1
         return self.constant, False
 
