@@ -29,3 +29,8 @@ max_calls = 24            # optional; defaults to the shared limit
 # url = "http://127.0.0.1:8081/v1/chat/completions"
 # timeout = 10
 # key_env = "FACTORY_DECISION_KEY"
+
+# Optional steady-state goals, packs per game minute under demand. No deadline.
+# [science]
+# automation-science-pack = 36
+# logistic-science-pack = 36

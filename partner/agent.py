@@ -15,6 +15,13 @@ def handle(game, book, req, scene):
 
     if op in FIELDS:
         return survey(game, op, **{k: v for k, v in req.items() if k != "op"})
+    if op == "targets":
+        import tomllib
+        from .production import targets, report
+
+        cfg = Path("partner.toml")
+        goals = targets(tomllib.loads(cfg.read_text()) if cfg.exists() else {})
+        return report(game, goals, game.call("brief").get("position"))
     if op == "look":
         return scene(game, req.get("after", 0))
     if op == "research":

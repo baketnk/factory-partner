@@ -90,3 +90,17 @@ See the [agent field guide](AGENTS.md#working-a-production-line) for resource se
 `python3 -m unittest discover -s tests` runs offline tests, including loopback model fixtures. `python3 server.py demo` tests a real engine. See [test notes](TESTING.md) for coverage and gaps.
 
 MIT. Derived from [AI Player v3](mod/UPSTREAM.md); retain the [mod notice](mod/LICENSE) and [project license](LICENSE). Unofficial; not affiliated with Wube Software. No game assets distributed.
+
+### Ordinary co-op and optional science goals
+
+The player's current project comes first. No railway deadline or production quota is enabled by default. For a shared target, add this table to `partner.toml`:
+
+```toml
+[science]
+automation-science-pack = 36
+logistic-science-pack = 36
+```
+
+These are packs per game minute **under demand**, not machine counts or orders to discard surplus. Both planners in `play` get a report each turn. In `agent`, use `python3 bot.py targets`. Each entry needs a positive rate and a fixed-output recipe named after the pack. Rates are the force's one-minute statistics on this surface, normal quality, including handcrafts. A gap isn't proof of a bottleneck: check demand, machine status and power. Capacity estimates ignore productivity, downtime and modules. At crafting speed 0.5, six red assemblers can make 36/min and eight green can make 40/min. Five red and six green match at 30/min.
+
+See [agent instructions](AGENTS.md) for wiring machines and checking throughput.

@@ -132,6 +132,8 @@ def play(game, cfg, *, schedule=None):
         schedule = Schedule(cfg)
     book = Book(Path(".local-game/play") / ("tools-" + game.world + ".json"))
     decision = cfg.get("decision")
+    from .production import targets, report
+    goals = targets(cfg)
     after = game.call("brief")["chat_id"]
     left = 0
     history = []
@@ -195,6 +197,8 @@ def play(game, cfg, *, schedule=None):
                 print("Tool stopped:", e, flush=True)
             continue
         try:
+            if goals:
+                state["production"] = report(game, goals, state["position"])
             planner, heavy = schedule.take(explicit and not history)
         except ValueError as exc:
             game.call('say', message=str(exc))

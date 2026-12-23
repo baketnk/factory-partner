@@ -17,6 +17,7 @@ def main():
         cmd = ops.add_parser(op)
         for key in fields:
             cmd.add_argument(key, type=float if key in ("x", "y") else str)
+    ops.add_parser("targets")
     ops.add_parser("tools")
     ops.add_parser("shutdown")
     learn = ops.add_parser("learn")
