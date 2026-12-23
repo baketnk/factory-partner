@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+from partner.fetch import BINARY, fetch
 import secrets
 import signal
 import socket
@@ -48,6 +49,8 @@ def pack(target):
 
 
 def installation(override):
+    if not override and BINARY.is_file():
+        override = BINARY
     home = Path.home()
     steam = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share") / "Steam"
     candidates = (
@@ -128,7 +131,7 @@ def run_game(mode, binary, data, run, state, game_port):
         visibility={"public": False, "lan": False},
         require_user_verification=False,
         auto_pause=False,
-        autosave_interval=5 if mode == "play" else 0,
+        autosave_interval=5 if mode != "demo" else 0,
         autosave_slots=3,
         autosave_only_on_server=True,
     )
@@ -164,7 +167,7 @@ def run_game(mode, binary, data, run, state, game_port):
                 stop(creator, 10)
             fresh.replace(save)
 
-    game_port = game_port or (34197 if mode == "play" else free_port(socket.SOCK_DGRAM))
+    game_port = game_port or (34197 if mode != "demo" else free_port(socket.SOCK_DGRAM))
     rcon_port = free_port(socket.SOCK_STREAM)
     server = subprocess.Popen(
         engine
@@ -200,7 +203,7 @@ def run_game(mode, binary, data, run, state, game_port):
                     raise failure("Timed out waiting for Factorio RCON") from None
                 time.sleep(0.1)
         ready = True
-        if mode == "play":
+        if mode != "demo":
             print(
                 f"Join {LOCAL}:{game_port} via Multiplayer → Connect to address. Ctrl-C saves and stops.",
                 flush=True,
@@ -219,7 +222,7 @@ def run_game(mode, binary, data, run, state, game_port):
         )
         while server.poll() is None:
             result = partner.poll()
-            if result is not None and (mode == "demo" or result != 0):
+            if result is not None and (mode != "play" or result != 0):
                 return result if result >= 0 else 128 - result
             time.sleep(0.1)
         raise failure("Factorio stopped unexpectedly")
@@ -237,7 +240,7 @@ def run_game(mode, binary, data, run, state, game_port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("demo", "play", "pack"))
+    parser.add_argument("command", choices=("demo", "play", "pack", "agent", "setup"))
     parser.add_argument("--factorio", type=Path, help="path to the Factorio executable")
     parser.add_argument(
         "--port", type=int, help="loopback game UDP port (play: 34197; demo: automatic)"
@@ -246,6 +249,11 @@ def main():
     if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     try:
+        if args.command == "setup":
+            if args.factorio is None:
+                args.factorio = fetch()
+            pack(ROOT / "dist" / f"{ARCHIVE}.zip")
+            args.command = "demo"
         if args.command == "pack":
             target = Path("dist") / f"{ARCHIVE}.zip"
             pack(ROOT / target)
@@ -274,7 +282,7 @@ def main():
                     raise RuntimeError(
                         "A Factory Partner play server is already running"
                     ) from None
-                return run_game("play", binary, data, run, state, args.port)
+                return run_game(args.command, binary, data, run, state, args.port)
     except KeyboardInterrupt:
         return 130
     except (OSError, RuntimeError, ValueError) as error:

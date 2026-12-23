@@ -30,7 +30,7 @@ def demo(game):
     scene(game, 0)
     book = Book()
     book.define("hold", [dict(action="wait", seconds=1)])
-    test = book.run(game, after, "hold", 0, 0, demo=True)
+    test = book.run(game, after, "hold", 0, 0, headless=True)
     if test["status"] != "completed":
         raise RuntimeError("routine failed")
     print("PASS: registered and ran a new routine without restarting")
@@ -174,12 +174,20 @@ def main(mode):
             and cfg["primary"]["model"]
         ):
             raise ValueError("Check partner.toml")
-    elif mode != "demo":
+    elif mode not in ("demo", "agent"):
         raise ValueError("Use demo or play")
     game = Game()
     game.start(cfg.get("name", "Partner"))
     try:
-        if mode == "demo":
+        if mode == "agent":
+            from .agent import serve
+
+            serve(
+                game,
+                Book(Path(".local-game/play") / ("tools-" + game.world + ".json")),
+                scene,
+            )
+        elif mode == "demo":
             demo(game)
         else:
             play(game, cfg)

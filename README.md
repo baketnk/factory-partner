@@ -4,7 +4,28 @@ Give a model a character on your Factorio team. **It can define new tools while 
 
 **Experimental Linux launcher.** Python 3.11+ (standard library), a licensed Factorio **2.1 with Space Age** installation (2.1.22 minimum; tested on 2.1.28), and a matching graphical client for play. Use the standalone Linux executable if your Steam setup won't allow two instances. Not for 2.0, remote servers, or existing saves.
 
-## Try it without a model
+## Already have a coding agent?
+
+Point it at [AGENTS.md](AGENTS.md). Try this prompt:
+
+> Use AGENTS.md to set up Factory Partner in a fresh checkout. Download the official headless server, verify it with the demo, start agent mode locally and tell me how to join. Use bot.py yourself. Inspect the map and available research. After I join, let's decide what to build. Don't use existing saves, install client mods for me, expose ports or set up another model.
+
+The fast path on Linux x86-64 (Python 3.11+, curl, tar, xz):
+
+```sh
+git clone https://github.com/baketnk/factory-partner.git
+cd factory-partner
+python3 server.py setup
+python3 server.py agent
+# second terminal, same checkout:
+python3 bot.py look
+python3 bot.py research
+python3 bot.py tools
+```
+
+`setup` downloads [Factorio headless 2.1.28](https://factorio.com/get-download/2.1.28/headless/linux64), checks the [published SHA-256](https://factorio.com/download/sha256sums/), extracts under `.local-game`, packages the mod and runs `demo`. The pinned install is reused and preferred over Steam. For a matching existing installation, specify `--factorio /absolute/path/to/bin/x64/factorio`. `agent` provides a user-only Unix socket for an external agent, not automatic inference. Use `bot.py learn` / `run` as in AGENTS.md, and `python3 bot.py shutdown` when done. A human still needs a matching licensed client with the mod installed (steps 2–3 below). No mod portal or public host required.
+
+## Try it without downloading a server if you have the game
 
 ```sh
 git clone https://github.com/baketnk/factory-partner.git
@@ -14,7 +35,7 @@ python3 server.py demo
 
 This packs the mod, creates a disposable world, spawns a character, crafts one gear, verifies two plates spent and elapsed ticks, sends a chat message and shuts down. Look for `PASS`. No player, keys or model calls needed. Supply `--factorio /path/to/bin/x64/factorio` after `demo` or `play` if Steam detection fails.
 
-## Play locally
+## Alternative: automatic chat controller (`play` instead of `agent`)
 
 1. `cp partner.example.toml partner.toml`. Edit the name, style, limits and **[primary]** model ID and full OpenAI-compatible chat URL. Start your inference service separately. If it needs a bearer token, set the environment variable you name in `key_env`. No provider SDK. Do not put secrets into prompts, URLs or chat.
 2. `python3 server.py pack`. Copy `dist/factory-partner_0.1.0.zip` into your client's mods folder (usually `~/.factorio/mods/`). Enable it and Space Age with its dependencies. Disable unrelated mods. Match the host's game version. This is a local mod, not a portal download.
@@ -40,7 +61,7 @@ The model sees its toolbook on future turns and can also invoke a tool on its ow
 {"define":"four_belts","steps":[{"action":"craft","recipe":"transport-belt","count":2},{"action":"line","item":"transport-belt","direction":"east","x":0,"y":0,"count":4}]}
 ```
 
-`{"use":"four_belts","x":18.5,"y":0.5}` supplies the absolute anchor. Coordinates in steps are relative to that anchor. Up to 12 tools per world, 1–5 checked steps each. No recursion, mining in routines, or runtime code loading. A new message or disconnect interrupts between steps. The JSON file lives next to the world, not inside the save. Move both if migrating; stop the server before manually editing. This is composition, not live Lua rewriting: adding an engine primitive requires updating the mod on host and client.
+`{"use":"four_belts","x":18.5,"y":0.5}` supplies the absolute anchor. Coordinates in steps are relative to that anchor. Up to 12 tools per world, 1–5 checked steps each. No recursion, mining in routines, or runtime code loading. In play mode a new message or disconnect interrupts between steps. In agent mode the calling agent manages the session. The JSON file lives next to the world, not inside the save. Move both if migrating; stop the server before manually editing. This is composition, not live Lua rewriting: adding an engine primitive requires updating the mod on host and client.
 
 ## Build your own experience
 

@@ -41,7 +41,7 @@ class Book:
             tmp.replace(self.path)
         self.tools = new
 
-    def run(self, game, state, name, x, y, *, demo=False):
+    def run(self, game, state, name, x, y, *, headless=False):
         if not isinstance(name, str) or name not in self.tools:
             raise ValueError("unknown tool")
         if not validate({"action": "walk_to", "x": x, "y": y}, state):
@@ -49,7 +49,7 @@ class Book:
         receipts = []
         for step in self.tools[name]:
             now = game.call("brief", after=state["chat_id"])
-            if not demo and (
+            if not headless and (
                 not now.get("players") or now["chat_id"] != state["chat_id"]
             ):
                 return dict(status="interrupted", receipts=receipts)

@@ -185,6 +185,11 @@ local function dispatch(request)
   local method, p = request.method, request.params or {}
   if request.expected_world_id~=nil and (type(request.expected_world_id)~='string' or request.expected_world_id~=s.world_id) then error('world changed; request rejected') end
   if method == "ping" then return {version = 1, mod_version = script.active_mods["factory-partner"], world_id = s.world_id, tick = game.tick} end
+  if method == 'science' then
+    local force=AICharacter.get_force()
+    local r=research.inspect(force)
+    return {current=force.current_research and force.current_research.name,progress=force.research_progress,available=r.available,ready_triggers=r.ready_triggers,truncated=r.truncated}
+  end
   if method == 'brief' then
     local c = AICharacter.get_character()
     local messages, players, items = {}, {}, {}
@@ -298,7 +303,8 @@ local function dispatch(request)
       if key ~= "technology" and key ~= "if_idle" then error("unknown select_research field: " .. tostring(key)) end
     end
     if p.if_idle ~= nil and type(p.if_idle) ~= "boolean" then error("if_idle must be boolean") end
-    local result = research.select(AICharacter.get_force(), p.technology, p.if_idle)
+    research.select(AICharacter.get_force(), p.technology, p.if_idle)
+    local result = {technology=p.technology}
     result.id, result.status, result.tick = request.id, "completed", game.tick
     s.requests[request.id] = result
     s.request_order[#s.request_order + 1] = request.id
