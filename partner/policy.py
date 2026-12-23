@@ -5,6 +5,10 @@ from .game import Rejected
 from .survey import FIELDS as READS
 
 SLOTS = {
+    **{
+        f"assembling-machine-{i}": {"insert": ("input",), "take": ("output",)}
+        for i in (1, 2, 3)
+    },
     "stone-furnace": {"insert": ("fuel", "input"), "take": ("output",)},
     "steel-furnace": {"insert": ("fuel", "input"), "take": ("output",)},
     "burner-mining-drill": {"insert": ("fuel",)},
@@ -28,7 +32,7 @@ Offer 1-4 useful alternatives in preference order. Options are alternatives, NOT
 Supported fields, all required: craft(recipe,count), walk_to(x,y), mine(name,x,y,count),
 place(item,x,y,direction), wait(seconds). Counts 1..5, wait 1..10. Direction north/east/south/west.
 Read-only options: find(name) within 128 tiles, inspect(x,y), recipe(name), tech(name), shore(), fits(item,x,y,direction).
-Machine options insert(name,x,y,item,slot,count) or take(name,x,y,item,slot,count) use exact centre in reach, count 1..100. Insert fuel into stone/steel furnace, boiler, burner-mining-drill; insert input into stone/steel furnace; take output from stone/steel furnace. Insert science packs into lab slot lab. Observe actual transfer count.
+Machine transfers: insert(x,y,item,count) into any supported machine; take(x,y,item,count) to retrieve products. Exact centre, in reach, count 1..100. Like pointing at a machine: count 1 for a single item or request a batch (up to 100); no machine name or slot. Example {"action":"insert","x":4,"y":0,"item":"coal","count":1}. Covers assemblers with recipes, furnaces, boiler fuel, burner drills and labs. Check receipt count for partial transfers.
 Use absolute coordinates. Placement includes walking. A belt is transport-belt, centered on half-integers.
 One option may be {"action":"line","item":"transport-belt","x":12.5,"y":0.5,"direction":"east","count":2} to build 1..5 adjacent belts starting there.
 Use absolute coordinates. Mining only targets listed natural resources or trees. Walk close first.
@@ -41,9 +45,13 @@ def validate(p, state):
     if not isinstance(p, dict) or not isinstance(p.get("action"), str):
         return False
     act = p["action"]
-    if act not in FIELDS or set(p) != {"action", *FIELDS[act]}:
+    fields = FIELDS.get(act)
+    simple = act in ("insert", "take") and "slot" not in p
+    if simple:
+        fields = ("x", "y", "item", "count")
+    if fields is None or set(p) != {"action", *fields}:
         return False
-    for k in FIELDS[act]:
+    for k in fields:
         v = p[k]
         if k in ("x", "y"):
             if (
@@ -63,7 +71,7 @@ def validate(p, state):
         elif not isinstance(v, str) or not re.fullmatch("[A-Za-z0-9_-]{1,90}", v):
             return False
     if act in ("insert", "take"):
-        return p["slot"] in SLOTS.get(p["name"], {}).get(act, ())
+        return simple or p["slot"] in SLOTS.get(p["name"], {}).get(act, ())
     if act == "line":
         return p["item"] == "transport-belt"
     if act == "mine":
@@ -72,6 +80,35 @@ def validate(p, state):
             for t in state["targets"]
         )
     return True
+
+
+def resolve_transfer(game, a):
+    from .survey import survey
+
+    entity = survey(game, "inspect", x=a["x"], y=a["y"])
+    pos = entity.get("position") or {}
+    if any(pos.get(k) != a[k] for k in ("x", "y")) or entity.get("is_enemy"):
+        raise ValueError("expected a friendly machine at its exact centre")
+    name = entity.get("name")
+    slots = SLOTS.get(name, {}).get(a["action"], ())
+    if not slots:
+        raise ValueError(f"{name}: unsupported transfer direction")
+    if name.startswith("assembling-machine-") and not entity.get("recipe"):
+        raise ValueError("set assembler recipe before transferring")
+    if len(slots) == 1:
+        slot = slots[0]
+    elif a["item"] in (
+        "coal",
+        "wood",
+        "solid-fuel",
+        "rocket-fuel",
+        "nuclear-fuel",
+        "spoilage",
+    ):
+        slot = "fuel"
+    else:
+        slot = "input"
+    return dict(a, name=name, slot=slot)
 
 
 def select(game, state, plan, decide=None):
@@ -99,7 +136,18 @@ def select(game, state, plan, decide=None):
             if t.get("type") in ("tree", "resource")
         ]
         state = dict(state, targets=state["targets"] + extra)
-    options = {f"o{i}": a for i, a in enumerate(raw) if validate(a, state)}
+    options = {}
+    errors = []
+    for i, a in enumerate(raw):
+        if not validate(a, state):
+            continue
+        if a["action"] in ("insert", "take") and "slot" not in a:
+            try:
+                a = resolve_transfer(game, a)
+            except (ValueError, Rejected) as exc:
+                errors.append(str(exc))
+                continue
+        options[f"o{i}"] = a
     # Deduplicate by value before paying for a choice.
     distinct = {}
     for key, option in options.items():
@@ -107,7 +155,7 @@ def select(game, state, plan, decide=None):
             distinct[key] = option
     options = distinct
     if not options:
-        raise ValueError("no permitted options")
+        raise ValueError(errors[0] if errors else "no permitted options")
     jobs = {}
     checks = game.call(
         "check_actions",

@@ -54,13 +54,15 @@ python3 bot.py inspect 4 0
 With an existing stone furnace at (4,0), ingredients on hand and the character in reach:
 
 ```sh
-python3 bot.py act '{"action":"insert","name":"stone-furnace","x":4,"y":0,"item":"coal","slot":"fuel","count":1}'
-python3 bot.py act '{"action":"insert","name":"stone-furnace","x":4,"y":0,"item":"iron-ore","slot":"input","count":2}'
+python3 bot.py act '{"action":"insert","x":4,"y":0,"item":"coal","count":1}'
+python3 bot.py act '{"action":"insert","x":4,"y":0,"item":"iron-ore","count":2}'
 python3 bot.py inspect 4 0
 # After smelting:
-python3 bot.py act '{"action":"take","name":"stone-furnace","x":4,"y":0,"item":"iron-plate","slot":"output","count":2}'
+python3 bot.py act '{"action":"take","x":4,"y":0,"item":"iron-plate","count":2}'
 ```
 
-Transfers request 1–100 items. Read `count` on the receipt: partial transfers persist and interrupt a routine. Stone and steel furnaces accept `fuel` and `input`; take from `output`. Boilers and burner drills accept `fuel`. Use `insert` with slot `lab` for packs. Only transfer into or out of your force's machines. Survey actions are not routine steps.
+Point at the machine centre and choose the item. Use `insert(x,y,item,count)` for **all** deposits and `take(x,y,item,count)` for withdrawals. `count: 1` is a single item; 2–100 requests a batch, not an inventory dump. Example: `{"action":"insert","x":-12.5,"y":9.5,"item":"inserter","count":1}` supplies an assembler making green science. The controller resolves the inventory: furnace fuel vs ore, boiler or burner drill fuel, science into a lab, ingredients into an assembler (tiers 1–3, recipe already set). Take products from furnaces and assemblers. Older explicit `name` + `slot` calls still work.
+
+You must be in reach of your own machine. Walk to clear ground alongside it, not to the occupied centre. Read the returned `count`: partial transfers persist and interrupt a routine. An empty output is not a navigation error; inspect power, recipe, and status before retrying. Survey actions are not routine steps.
 
 For vanilla red science, wait for steam power and electronics, then handcraft a lab with an empty crafting queue. A playerless character may finish without recording lab production. For that specific pending one-lab trigger, the mod reports missing production only when the queue drains on the same character and surface, the exact accepted number of normal labs has appeared in inventory and the force's surface count is still zero. It never sets the technology to researched. Inspect `tech automation-science-pack` to confirm; this is not a fix for all modded triggers. Power the lab, feed red packs and select `python3 bot.py research logistic-science-pack` when available. Researching the technology is different from crafting a pack.
