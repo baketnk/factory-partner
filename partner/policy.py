@@ -5,6 +5,8 @@ from .game import Rejected
 from .survey import FIELDS as READS
 
 SLOTS = {
+    **{name: {"insert": ("chest",), "take": ("chest",)}
+       for name in ("wooden-chest", "iron-chest", "steel-chest")},
     **{
         f"assembling-machine-{i}": {"insert": ("input",), "take": ("output",)}
         for i in (1, 2, 3)
@@ -17,6 +19,7 @@ SLOTS = {
 }
 FIELDS = {
     **READS,
+    "watch": ("x", "y"),
     "feed": ("x", "y", "direction"),
     "assemble": ("x", "y", "recipe"),
     "insert": ("name", "x", "y", "item", "slot", "count"),
@@ -34,8 +37,9 @@ Offer 1-4 useful alternatives in preference order. Options are alternatives, NOT
 Supported fields, all required: craft(recipe,count), walk_to(x,y), mine(name,x,y,count),
 place(item,x,y,direction), wait(seconds). Counts 1..5, wait 1..10. Direction north/east/south/west.
 Read-only options: find(name) within 128 tiles, inspect(x,y), recipe(name), tech(name), shore(), fits(item,x,y,direction).
-If science goals are present, plan for sustained matched output, not a speedrun. Respect the player’s goal. Check consumption and demand before expanding a backed-up line. Use production(name), grid(x,y) for nearest pole, power(x,y) on a machine and cell(x,y) for nearby machine status and inserter links. Use assemble(x,y,recipe) on an unconfigured assembler within reach. Prefer permanent transport to repeated insert/take trips. feed(x,y,direction) places one basic inserter on the GAP tile, direction of ITEM FLOW, e.g. east takes from west. Inspect cell after building and confirm actual throughput when away. A connection alone is not proof.
-Machine transfers: insert(x,y,item,count) into any supported machine; take(x,y,item,count) to retrieve products. Exact centre, in reach, count 1..100. Like pointing at a machine: count 1 for a single item or request a batch (up to 100); no machine name or slot. Example {"action":"insert","x":4,"y":0,"item":"coal","count":1}. Covers assemblers with recipes, furnaces, boiler fuel, burner drills and labs. Check receipt count for partial transfers.
+If science goals are present, plan for sustained matched output, not a speedrun. Respect the player’s goal. Check consumption and demand before expanding a backed-up line. Use production(name), grid(x,y) for nearest pole, power(x,y) on a machine and cell(x,y) for nearby machine status and inserter links. Use assemble(x,y,recipe) on an unconfigured assembler within reach. Prefer permanent transport to repeated insert/take trips. feed(x,y,direction) places one basic inserter on the GAP tile, direction of ITEM FLOW, e.g. east takes from west. Add optional item="long-handed-inserter" for two tiles each side instead of one. Inspect cell after building and confirm actual throughput when away. A connection alone is not proof.
+Machine transfers: insert(x,y,item,count) into any supported machine; take(x,y,item,count) to retrieve products. Exact centre, in reach, count 1..100. Like pointing at a machine: count 1 for a single item or request a batch (up to 100); no machine name or slot. Example {"action":"insert","x":4,"y":0,"item":"coal","count":1}. Covers ordinary wooden/iron/steel chests, assemblers with recipes, furnaces, boiler fuel, burner drills and labs. Check receipt count for partial transfers.
+Review partner_transfers_5m.repeated for recurring errands. Batch refills into a shared chest feeding multiple stages, or use direct insertion. Leave the player’s supplies alone. When evaluating a line, watch(x,y) once near its centre (within 10 tiles), then do useful work over 20 tiles away. Read cell_watch for five minutes of observed recipe completions and lab activity while away. Check demand before diagnosing an idle line.
 Use absolute coordinates. Placement includes walking. A belt is transport-belt, centered on half-integers.
 One option may be {"action":"line","item":"transport-belt","x":12.5,"y":0.5,"direction":"east","count":2} to build 1..5 adjacent belts starting there.
 Use absolute coordinates. Mining only targets listed natural resources or trees. Walk close first.
@@ -50,6 +54,10 @@ def validate(p, state):
     act = p["action"]
     fields = FIELDS.get(act)
     simple = act in ("insert", "take") and "slot" not in p
+    if act == "feed" and "item" in p:
+        if p["item"] not in ("inserter", "long-handed-inserter"):
+            return False
+        fields = (*fields, "item")
     if simple:
         fields = ("x", "y", "item", "count")
     if fields is None or set(p) != {"action", *fields}:
@@ -152,7 +160,7 @@ def select(game, state, plan, decide=None):
                 "south": "north",
             }
             a = dict(
-                a, action="place", item="inserter", direction=opposite[a["direction"]]
+                a, action="place", item=a.get("item", "inserter"), direction=opposite[a["direction"]]
             )
         if a["action"] == "assemble":
             try:
@@ -191,12 +199,12 @@ def select(game, state, plan, decide=None):
         candidates=[
             dict(id=i, action=a)
             for i, a in options.items()
-            if a["action"] not in ("place", "line") and a["action"] not in READS
+            if a["action"] not in ("place", "line", "watch") and a["action"] not in READS
         ],
     )["checks"]
     valid = {c["id"]: options[c["id"]] for c in checks if c["eligible"]}
     for key, a in options.items():
-        if a["action"] in READS:
+        if a["action"] in READS or a["action"] == "watch":
             valid[key] = a
             continue
         if a["action"] not in ("place", "line"):

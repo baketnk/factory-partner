@@ -6,7 +6,7 @@ You can be the player. No nested model, credentials or UI automation are require
 
 1. Check `python3 --version` (3.11+), `curl`, `tar`, `xz` and free space. `python3 -m unittest discover -s tests` is offline. Run `python3 server.py setup` with download permission. This fetches the official pinned headless server (~61 MiB), verifies SHA-256, packs the mod and tests in a throwaway world. If the user has a matching installation, supply `--factorio /absolute/path/to/bin/x64/factorio` instead for this and later server commands. Don't replace an existing player installation, bypass the checksum or open firewall ports.
 2. Expect two PASS lines. To play, run `python3 server.py agent` as a long-running process in this checkout. Keep its handle and log; wait for `Agent ready`. An existing `.local-game/play/saves/world.zip` resumes! Never run it just to test. Use a fresh checkout for a fresh world. The map runs even if the human isn't connected. `agent` and `play` share this world and cannot run together. If a launcher is already running, check with `python3 bot.py look` first.
-3. For a human joining locally: provide `dist/factory-partner_0.2.1.zip`, version and loopback join address. Don't install into their game profile without permission. On different computers loopback will **not** work; this release targets one machine.
+3. For a human joining locally: provide `dist/factory-partner_0.2.2.zip`, version and loopback join address. Don't install into their game profile without permission. On different computers loopback will **not** work; this release targets one machine.
 
 ## Play one useful turn
 
@@ -74,3 +74,17 @@ Play cooperatively. Don't assume a speedrun or force a specific research path. R
 On a powered, unconfigured assembler, use `python3 bot.py act '{"action":"assemble","x":2.5,"y":2.5,"recipe":"automation-science-pack"}'` (example coordinates). With a lab centred at 6.5,2.5 and the middle tile clear, `python3 bot.py act '{"action":"feed","x":4.5,"y":2.5,"direction":"east"}'` places a basic inserter **moving items east** from assembler to lab. Supply both machines with electricity. Check `cell` and actual consumption. Apply the same idea to the input side: belts and inserters should replace recurring deliveries. A link count is not proof of item flow. See if research continues while you work elsewhere.
 
 `look` includes `factory_warnings` for the local 96 tiles. `python3 bot.py warnings X Y` checks another worksite. A missing warning outside the scan isn't evidence of recovery. `no_minable_resources` is depletion, not a fuel shortage. Check pickup/drop endpoints and power before assuming a new line works.
+
+## Buy back attention (0.2.2)
+
+Both planner roles and `bot.py look` get `partner_transfers_5m`. It counts the last five game minutes of Partner's resolved insert/take operations on this surface, including routine steps. `with_items` counts operations moving at least one item. `repeated` shows up to four busiest repeated combinations of entity, transfer direction and item. `truncated` means the 256-operation history may have dropped relevant entries. Two calls in one refill are not necessarily two trips. No human input logging.
+
+A temporary buffer can replace several repeated errands before belts are available. `insert` and `take` work on friendly wooden, iron and steel chests. Ask before using shared stock. For example, feed iron and copper from one chest to separate assemblers, send gears directly across the chest into red science, then feed a lab. Use `feed` on the arm tile with direction of item flow, optional `item` of `long-handed-inserter` for two tiles of reach either side. Check power and actual pickup/drop endpoints, not proximity.
+
+```sh
+python3 bot.py act '{"action":"feed","x":0.5,"y":-0.5,"direction":"east","item":"long-handed-inserter"}'
+python3 bot.py act '{"action":"watch","x":0.5,"y":0.5}'
+python3 bot.py look
+```
+
+`watch` starts one nonblocking five-game-minute observation. Start within 10 tiles of the chosen point. It tracks the starting set of 1–64 labs and assemblers within 10 tiles. Do another job over 20 tiles away; don't wait in place. `cell_watch` in `look` retains the result until the next watch or controller shutdown. `away_seconds` counts intervals with both one-second samples outside. `crafts_away` counts recipe completions (not item quantities), `lab_seconds_away` sums active lab samples across labs, and `transfer_attempts` counts resolved Partner transfers in the area during the whole watch. Rebuilt machines aren't added; check `layout_changed` and `interrupted`. Changing recipe can lose a sample. This is evidence of concurrent work, not proof of item provenance or of no human help. Compare `production` for surface-wide consumption. Don't escalate a backed-up line without checking demand.

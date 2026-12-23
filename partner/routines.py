@@ -16,7 +16,7 @@ def check(name, steps):
     for step in steps:
         if (
             not validate(step, {"position": {"x": 0, "y": 0}, "targets": []})
-            or step["action"] in READS
+            or step["action"] in READS or step["action"] == "watch"
         ):
             raise ValueError("invalid routine step")
 

@@ -43,6 +43,7 @@ script.on_configuration_changed(initialize)
 script.on_event(defines.events.on_script_path_request_finished, executor.path_finished)
 script.on_event(defines.events.on_research_finished, research_events.finished)
 script.on_event(defines.events.on_cargo_pod_finished_descending, platforms.landed)
+local attention=require("scripts.attention")
 script.on_event(defines.events.on_tick, function(event)
   platforms.tick()
   executor.tick(event.tick)
@@ -53,6 +54,7 @@ script.on_event(defines.events.on_tick, function(event)
     if not AICharacter.spawn_ai_player() then s.respawn_tick = event.tick + 60 end
   end
   local c = AICharacter.get_character()
+  if s.enabled and s.watch then attention.tick(c) end
   if event.tick % 600 == 0 and c then AIRegistry.reconcile(c.surface, c.force) end
   if event.tick % 120 == 0 and c then
     local p = c.position
@@ -212,7 +214,8 @@ local function dispatch(request)
         items[v.name] = (items[v.name] or 0) + v.count
       end
     end
-    return {tick=game.tick, chat_id=s.chat_id, messages=messages, inventory=items,
+    return {partner_transfers_5m=c and attention.summary(c),cell_watch=s.watch and s.watch.result,
+            tick=game.tick, chat_id=s.chat_id, messages=messages, inventory=items,
             position=c and c.position, players=players, surface=c and c.surface.name}
   end
   if method == "observe" then return observe(p) end
@@ -252,6 +255,7 @@ local function dispatch(request)
       AIRegistry.reconcile(c.surface, c.force)
     elseif request.lease == s.lease then
       executor.stop("controller stopped")
+      s.watch=nil; s.transfers=nil; s.last_eviction=nil
       s.enabled = false
     else error("stale control lease") end
     return {enabled = s.enabled, world_id = s.world_id}
@@ -311,6 +315,7 @@ local function dispatch(request)
     while #s.request_order > 128 do s.requests[table.remove(s.request_order, 1)] = nil end
     return result
   end
+  if method == "watch" then return attention.start(AICharacter.get_character(),p) end
   if method == "action" then return executor.start(request.id, p) end
   error("unknown method")
 end

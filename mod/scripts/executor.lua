@@ -15,6 +15,7 @@ local entity_requests = require("scripts.entity_requests")
 local circuit_controls = require("scripts.circuit_controls")
 local combat = require("scripts.combat")
 local vehicles = require("scripts.vehicles")
+local attention = require("scripts.attention")
 local inserters = require("scripts.inserters")
 local rails = require("scripts.rails")
 local ghosts = require("scripts.ghosts")
@@ -348,7 +349,7 @@ function M.start(id, p)
     return remember(id,result)
   elseif p.action == "insert" or p.action == "take" then
     local target = nearby(c, p)
-    if (p.slot=='input' or p.slot=='output' or p.slot=='fuel' or p.slot=='lab') and target.force~=c.force then error('machine must belong to your force') end
+    if (p.slot=='chest' or p.slot=='input' or p.slot=='output' or p.slot=='fuel' or p.slot=='lab') and target.force~=c.force then error('machine must belong to your force') end
     if p.slot == 'rocket' and target.force ~= c.force then error('rocket cargo must belong to your force') end
     if p.slot == 'corpse' then
       if p.action ~= 'take' or target.type ~= 'character-corpse' then error('corpse slot is take-only from a character corpse') end
@@ -368,6 +369,7 @@ function M.start(id, p)
       if p.action == "take" then source, dest = other, actor_inv end
       moved = inventories.transfer(source, dest, p.item, p.quality or "normal", count(p))
     end
+    if target.unit_number then attention.transfer(c,target,p,moved) end
     narration.action(p, {target = target.name, position = target.position, count = moved}, c.surface.name)
     return remember(id, {id = id, action = p.action, status = "completed", tick = game.tick, count = moved,
       item = p.item, quality = p.quality or 'normal', target = target.name,
