@@ -11,6 +11,7 @@ FIELDS = {
     "production": ("name",),
     "power": ("x", "y"),
     "grid": ("x", "y"),
+    "warnings": ("x", "y"),
     "cell": ("x", "y"),
     "fits": ("item", "x", "y", "direction"),
 }
@@ -33,6 +34,8 @@ def survey(game, action, **params):
         params["radius"] = 16 if action == "grid" else 0.5
         if action == "grid":
             params["type"] = "electric-pole"
+    elif action == "warnings":
+        method = "get_factory_warnings"
     elif action == "cell":
         method = "get_production_cell"
         params.update(radius=24, limit=16)

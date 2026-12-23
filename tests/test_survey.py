@@ -67,3 +67,20 @@ class SurveyTests(unittest.TestCase):
             b.run(game, state, "feed", 1, 1, headless=True)["status"], "incomplete"
         )
         game.act.assert_called_once()
+
+class WarningTests(unittest.TestCase):
+    def test_warnings_first_without_goals(self):
+        from partner.__main__ import with_warnings
+        from unittest.mock import Mock
+        game = Mock()
+        game.call.return_value = {'counts': {'no_power': 1}}
+        state = with_warnings(game, {'position': {'x': 2, 'y': 3}})
+        self.assertEqual(next(iter(state)), 'factory_warnings')
+        game.call.assert_called_once_with('query', name='get_factory_warnings', params={'x':2, 'y':3})
+
+    def test_unavailable_is_not_healthy(self):
+        from partner.__main__ import with_warnings
+        from unittest.mock import Mock
+        game = Mock()
+        game.call.return_value = {'error': 'unknown query'}
+        self.assertIn('unavailable',with_warnings(game, {'position': {'x':0,'y':0}})['factory_warnings'])

@@ -27,6 +27,7 @@ REGISTRY.get_radar_networks = circuits.radars
 REGISTRY.get_power_network = require("scripts.power").query
 REGISTRY.get_alerts = function(ctx, p) return alerts.read(ctx.force, p) end
 REGISTRY.get_rail_options = require("scripts.rails").query
+REGISTRY.get_factory_warnings = require("scripts.warnings").query
 REGISTRY.get_production_cell = require("scripts.production_cell").query
 REGISTRY.get_production_statistics = require("scripts.statistics").query
 REGISTRY.get_character_logistics = function(ctx,p)
@@ -72,6 +73,7 @@ local PARAMS = {
   get_research = {}, get_technology = {"name"}, get_recipe = {"name"},
   get_alerts = {"surface", "type", "limit"},
   get_rail_options = {"rail_unit_number", "quality"},
+  get_factory_warnings = {"x", "y"},
   get_production_cell = {"x", "y", "radius", "limit"},
   get_production_statistics = {"kind", "window", "surface", "name", "quality", "limit", "sample_index"},
   get_character_state = {}, get_resource_patch = {"resource", "x", "y", "radius"},

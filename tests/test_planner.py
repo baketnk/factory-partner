@@ -51,6 +51,8 @@ class Game:
         if method == "science":
             return {"available": []}
         if method == "query":
+            if kwargs["name"] == "get_factory_warnings":
+                return {"total": 0}
             return (
                 {"entities": [{"name": "iron-ore"}]}
                 if kwargs["params"]["type"] == "resource"

@@ -51,6 +51,17 @@ def scene(game, after):
             )
             state["targets"].extend(result.get("entities") or [])
     state["research"] = game.call("science")
+    return with_warnings(game, state)
+
+
+def with_warnings(game, state):
+    if state.get("position"):
+        from .survey import survey
+        try:
+            alerts = survey(game, "warnings", **state["position"])
+        except (ValueError, Rejected) as exc:
+            alerts = {"unavailable": str(exc)[:120]}
+        return {"factory_warnings": alerts, **state}
     return state
 
 
