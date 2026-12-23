@@ -270,6 +270,18 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(self.models(calls), ["small", "small", "large"])
         self.assertEqual([s["goal"] for _, _, s in calls], ["first", "fresh", "fresh"])
 
+    def test_budget_is_shared_without_implicit_upgrade(self):
+        cfg = config(limit=3, max_calls=2)
+        cfg['constant']['max_calls'] = 1
+        game, calls, _ = self.run_play(cfg, ['a','b','budget','heavy c','heavy d','budget'], [DONE]*3)
+        self.assertEqual(self.models(calls), ['small','large','large'])
+        self.assertEqual(calls[0][2]['call_budget']['constant']['remaining'], 0)
+        self.assertEqual(calls[0][2]['call_budget']['heavy']['remaining'], 2)
+        self.assertTrue(any('total 0/3' in x for x in game.speech))
+        cfg['constant']['max_calls'] = False
+        with self.assertRaises(ValueError):
+            Schedule(cfg)
+
     def test_example_and_invalid_configuration(self):
         with (Path(__file__).resolve().parents[1] / "partner.example.toml").open(
             "rb"

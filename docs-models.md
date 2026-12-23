@@ -33,6 +33,36 @@ cloud endpoint is selected automatically; the example uses loopback.
   cannot be recalled, but a stale plan is not applied. `!bot tools` and
   `!bot run ...` don't call a model or spend planner turns.
 
+## Call counters
+
+`limit` (1–100000) caps the combined planner calls per launch. In `partner.toml`
+set `max_calls` under each model, not at the root. For example, for a longer
+session edit the existing fields as follows (keep the model names and URLs):
+
+```toml
+limit = 540
+steps = 8
+[constant]
+max_calls = 500
+[heavy]
+max_calls = 80
+every = 4
+```
+
+The first cap reached wins. Constant defaults to the shared limit. Exhausting
+constant does **not** buy extra heavy calls: that goal pauses, and a player can
+still use `!bot heavy <goal>` if both heavy and total have capacity. Requests
+are counted before dispatch, even on failure. Each launch starts at zero.
+`!bot budget` shows calls left for free. This counts full planner attempts,
+not tokens, dollars, optional ranker calls or external `agent` clients.
+
+Each planner receives `call_budget` in its observation after reserving this
+turn. In Python use `Schedule(cfg).budget` or `partner.planner.CallBudget(cfg)`
+for custom loops. `budget.snapshot()` gives `total`, `constant` and `heavy`,
+each with `limit`, `used`, and `remaining` (clipped to total headroom).
+`budget.charge("constant")` counts one attempt or raises `ValueError` at the
+cap. `Schedule.take()` already charges; don't count the same request twice.
+
 ## OpenAI-compatible chat
 
 ```python

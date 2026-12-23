@@ -26,37 +26,69 @@ def _chat_model(table, label):
         )
 
 
+class CallBudget:
+    """Per-launch call counts, independent of provider and model identity."""
+    def __init__(self, cfg):
+        limit = _integer(cfg, 'limit', 1, 100000)
+        self.caps = {
+            'total': limit,
+            'constant': _integer(constant_model(cfg), 'max_calls', 1, limit, default=limit),
+            'heavy': _integer(cfg['heavy'], 'max_calls', 1, limit) if 'heavy' in cfg else 0,
+        }
+        self.used = dict.fromkeys(self.caps, 0)
+
+    def left(self, role):
+        return min(self.caps[role] - self.used[role], self.caps['total'] - self.used['total'])
+
+    def charge(self, role):
+        if role not in ('constant', 'heavy') or not self.left(role):
+            raise ValueError(f'{role} planner budget reached')
+        self.used[role] += 1
+        self.used['total'] += 1
+
+    def snapshot(self):
+        return {k: dict(limit=v, used=self.used[k], remaining=self.left(k))
+                for k, v in self.caps.items()}
+
+
 class Schedule:
     def __init__(self, cfg):
         _integer(cfg, "steps", 1, 20)
-        limit = _integer(cfg, "limit", 1, 200)
         if ("constant" in cfg) == ("primary" in cfg):
             raise ValueError("Configure exactly one of [constant] or legacy [primary]")
         self.constant = constant_model(cfg)
         _chat_model(self.constant, "constant" if "constant" in cfg else "primary")
         self.heavy = cfg.get("heavy")
-        self.remaining = self.every = self.escalate_after = 0
+        self.every = self.escalate_after = 0
         if "heavy" in cfg:
             _chat_model(self.heavy, "heavy")
-            self.remaining = _integer(self.heavy, "max_calls", 1, limit)
             if "every" in self.heavy:
                 self.every = _integer(self.heavy, "every", 2, 20)
             if "escalate_after" in self.heavy:
                 self.escalate_after = _integer(self.heavy, "escalate_after", 1, 19)
+        self.budget = CallBudget(cfg)
         self.reset()
+
+    @property
+    def remaining(self):
+        return self.budget.left('heavy')
 
     def reset(self):
         self.attempts = self.stalls = 0
 
     def take(self, explicit):
-        self.attempts += 1
-        scheduled = (self.every and self.attempts % self.every == 0) or (
+        scheduled = (self.every and (self.attempts + 1) % self.every == 0) or (
             self.escalate_after and self.stalls >= self.escalate_after
         )
         if self.remaining and (explicit or scheduled):
-            self.remaining -= 1
+            self.budget.charge('heavy')
+            self.attempts += 1
             self.stalls = 0
             return self.heavy, True
+        if explicit:
+            raise ValueError('Heavy planner unavailable or out of turns.')
+        self.budget.charge('constant')
+        self.attempts += 1
         return self.constant, False
 
     def record(self, heavy, result):

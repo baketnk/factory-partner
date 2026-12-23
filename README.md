@@ -37,6 +37,8 @@ This packs the mod, creates a disposable world, spawns a character, crafts one g
 
 ## Alternative: automatic chat controller (`play` instead of `agent`)
 
+Set [per-model call limits](docs-models.md#call-counters) in `partner.toml`; type `!bot budget` in game to check remaining calls.
+
 1. `cp partner.example.toml partner.toml`. Edit the name, style, limits and **[constant]** model ID and full OpenAI-compatible chat URL. Start your inference service separately. If it needs a bearer token, set the environment variable you name in `key_env`. No provider SDK. Do not put secrets into prompts, URLs or chat.
 2. `python3 server.py pack`. Copy `dist/factory-partner_0.2.0.zip` into your client's mods folder (usually `~/.factorio/mods/`). Enable it and Space Age with its dependencies. Disable unrelated mods. Match the host's game version. This is a local mod, not a portal download.
 3. `python3 server.py play`. The launcher creates or resumes its **own** `.local-game/play/saves/world.zip`. It listens on loopback only. Multiplayer → Connect to address → `127.0.0.1:34197` (change via `--port`). Don't expose RCON; the generated admin password is process-local to this run but may be visible to local process inspectors. Use a trusted machine.

@@ -151,6 +151,11 @@ def play(game, cfg, *, schedule=None):
             continue
         if state.get("messages"):
             goal = state["messages"][-1].strip()
+            if goal.lower() == 'budget':
+                b = schedule.budget.snapshot()
+                game.call('say', message='Calls left: ' + ', '.join(
+                    f"{k} {v['remaining']}/{v['limit']}" for k,v in b.items()))
+                continue
             history.clear()
             schedule.reset()
             explicit = False
@@ -191,7 +196,13 @@ def play(game, cfg, *, schedule=None):
             except (ValueError, Rejected) as e:
                 print("Tool stopped:", e, flush=True)
             continue
-        planner, heavy = schedule.take(explicit and not history)
+        try:
+            planner, heavy = schedule.take(explicit and not history)
+        except ValueError as exc:
+            game.call('say', message=str(exc))
+            left = 0
+            continue
+        state['call_budget'] = schedule.budget.snapshot()
         left -= 1
         requests += 1
         try:
@@ -216,7 +227,7 @@ def play(game, cfg, *, schedule=None):
             game.call(
                 "say", message="Turn budget reached. Restart the server to continue."
             )
-            return
+            left = 0
 
 
 def main(mode):
