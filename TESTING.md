@@ -1,4 +1,10 @@
-# Test notes · 0.1.0
+# Test notes · 0.2.0
+
+- Headless 2.1.28 demo: genuine craft, item debit, elapsed ticks and live routine. Offline tests cover model scheduling with simulated chat, including shared receipts, stale plans, limits, and optional ranking. No real hosted planner or human multiplayer session was needed for those tests.
+- Separate disposable engine fixture: staged plates, prerequisite production events and furnace supplies, accelerated ticks. Verified crafting a lab unlocks red science, furnace fuel/input/output transfers, partial quantity receipts and walking. No fixture code or accelerated clock in the mod.
+- A development run reached the first logistic pack with no human connected, at 16× speed and with one manually restored lab production event. The isolated lab test above checks its replacement. The entire progression was not replayed autonomously on the release.
+
+## Previous checks · 0.1.0
 
 Linux x86-64, Python 3.14, Factorio Space Age 2.1.28. Python 3.11 is the intended minimum, not a second runtime test.
 

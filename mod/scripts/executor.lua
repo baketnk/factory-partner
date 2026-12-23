@@ -104,12 +104,23 @@ local function nearby(c, p)
   return target
 end
 local function request_path(task, c)
+  c.walking_state = {walking = false, direction = defines.direction.north}
+  task.path, task.retry_tick = nil, nil
+  task.last_position = {x = c.position.x, y = c.position.y}
+  task.last_progress_tick = game.tick
   task.path_request = c.surface.request_path{
     bounding_box = c.prototype.collision_box, collision_mask = c.prototype.collision_mask,
     start = c.position, goal = task.goal, force = c.force, radius = 0.5,
     can_open_gates = true, entity_to_ignore = c
   }
   task.phase = "finding_path"
+end
+local function retry_walk(task, c, detail)
+  c.walking_state = {walking = false, direction = defines.direction.north}
+  task.path, task.path_request = nil, nil
+  task.walk_retries = (task.walk_retries or 0) + 1
+  if task.walk_retries > 3 then finish("failed", detail); return end
+  task.retry_tick = game.tick + 60
 end
 local function inventory(entity, slot) return inventories.target(entity, slot) end
 
@@ -276,6 +287,7 @@ function M.start(id, p)
     request_path(task, c)
   elseif p.action == "mine" then
     local target = nearby(c, p)
+    if target.type ~= "resource" and target.type ~= "tree" then error("natural mining targets only") end
     if not target.minable then error("target is not minable") end
     local products = target.prototype.mineable_properties and target.prototype.mineable_properties.products
     if not products or not products[1] or products[1].type ~= "item" then error("target has no hand-mineable item product") end
@@ -291,6 +303,21 @@ function M.start(id, p)
     local recipe = c.force.recipes[p.recipe or ""]
     if not recipe or not recipe.enabled then error("recipe is not unlocked") end
     local requested = count(p)
+    -- A playerless LuaEntity can finish a lab without publishing the craft
+    -- to force statistics. Track only the vanilla one-lab bootstrap trigger.
+    if p.recipe == 'lab' and not c.player and (c.crafting_queue_size or 0) == 0 then
+      local tech = c.force.technologies['automation-science-pack']
+      local trigger = tech and tech.prototype.research_trigger
+      local lab = {name='lab',quality='normal'}
+      if trigger and trigger.type=='craft-item' and trigger.item.name=='lab' and trigger.count==1
+        and not tech.researched and tech.enabled and c.force.technologies['steam-power'].researched
+        and c.force.technologies['electronics'].researched
+        and c.force.get_item_production_statistics(c.surface).get_input_count(lab)==0 then
+        task.lab_before=c.get_main_inventory().get_item_count(lab)
+        task.lab_surface=c.surface.index
+        task.lab_unit=c.unit_number
+      end
+    end
     local queued = c.begin_crafting{recipe = p.recipe, count = requested}
     if queued == 0 then error("cannot craft: missing ingredients or recipe is not hand-craftable") end
     task.recipe, task.requested_count, task.accepted_count = p.recipe, requested, queued
@@ -321,6 +348,7 @@ function M.start(id, p)
     return remember(id,result)
   elseif p.action == "insert" or p.action == "take" then
     local target = nearby(c, p)
+    if (p.slot=='input' or p.slot=='output' or p.slot=='fuel' or p.slot=='lab') and target.force~=c.force then error('machine must belong to your force') end
     if p.slot == 'rocket' and target.force ~= c.force then error('rocket cargo must belong to your force') end
     if p.slot == 'corpse' then
       if p.action ~= 'take' or target.type ~= 'character-corpse' then error('corpse slot is take-only from a character corpse') end
@@ -416,9 +444,14 @@ function M.path_finished(event)
   local task = state().task
   if not task or task.path_request ~= event.id then return end
   if task.action == "construct" then construction.path_finished(task,event); return end
-  if event.try_again_later then task.retry_tick = game.tick + 60; return end
-  if not event.path then finish("failed", "no walking path"); return end
+  task.path_request = nil
+  local c = character()
+  if not c or not c.valid then return end
+  if event.try_again_later then retry_walk(task, c, "walking path retries exhausted"); return end
+  if not event.path then retry_walk(task, c, "no walking path"); return end
   task.path, task.waypoint, task.phase = event.path, 1, "walking"
+  task.last_position = {x = c.position.x, y = c.position.y}
+  task.last_progress_tick = game.tick
 end
 
 function M.tick(tick)
@@ -438,16 +471,17 @@ function M.tick(tick)
     local status, detail = vehicles.tick(c,task,tick)
     if status then finish(status,detail) end
   elseif task.action == "walk_to" then
-    if task.retry_tick and tick >= task.retry_tick then task.retry_tick = nil; request_path(task, c) end
+    if distance(c.position, task.goal) <= 1 then finish("completed", "arrived within 1 tile"); return end
+    if task.retry_tick and tick >= task.retry_tick then request_path(task, c) end
     if not task.path then return end
     local point = task.path[task.waypoint]
     while point and distance(c.position, point.position) < 0.35 do
       task.waypoint = task.waypoint + 1
       point = task.path[task.waypoint]
     end
-    if not point then finish("completed", "arrived"); return end
+    if not point then retry_walk(task, c, "walking path ended before destination"); return end
     if tick - task.last_progress_tick >= 120 then
-      if distance(c.position, task.last_position) < 0.1 then finish("failed", "walking is blocked"); return end
+      if distance(c.position, task.last_position) < 0.1 then retry_walk(task, c, "walking is blocked"); return end
       task.last_position = {x = c.position.x, y = c.position.y}
       task.last_progress_tick = tick
     end
@@ -497,6 +531,15 @@ function M.tick(tick)
     -- recipe disappearing: begin_crafting may have queued intermediates. Waiting
     -- for an empty queue is conservative and avoids declaring partial completion.
     if not c.crafting_queue or #c.crafting_queue == 0 then
+      if task.lab_before and c.unit_number==task.lab_unit and c.surface.index==task.lab_surface then
+        local lab={name='lab',quality='normal'}
+        local stats=c.force.get_item_production_statistics(c.surface)
+        local tech=c.force.technologies['automation-science-pack']
+        if not tech.researched and stats.get_input_count(lab)==0
+          and c.get_main_inventory().get_item_count(lab)-task.lab_before == task.accepted_count then
+          stats.on_flow(lab,task.accepted_count)
+        end
+      end
       finish("completed", "craft queue drained; requested crafts and queued intermediates completed")
     end
   end

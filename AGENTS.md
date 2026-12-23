@@ -6,7 +6,7 @@ You can be the player. No nested model, credentials or UI automation are require
 
 1. Check `python3 --version` (3.11+), `curl`, `tar`, `xz` and free space. `python3 -m unittest discover -s tests` is offline. Run `python3 server.py setup` with download permission. This fetches the official pinned headless server (~61 MiB), verifies SHA-256, packs the mod and tests in a throwaway world. If the user has a matching installation, supply `--factorio /absolute/path/to/bin/x64/factorio` instead for this and later server commands. Don't replace an existing player installation, bypass the checksum or open firewall ports.
 2. Expect two PASS lines. To play, run `python3 server.py agent` as a long-running process in this checkout. Keep its handle and log; wait for `Agent ready`. An existing `.local-game/play/saves/world.zip` resumes! Never run it just to test. Use a fresh checkout for a fresh world. The map runs even if the human isn't connected. `agent` and `play` share this world and cannot run together. If a launcher is already running, check with `python3 bot.py look` first.
-3. For a human joining locally: provide `dist/factory-partner_0.1.0.zip`, version and loopback join address. Don't install into their game profile without permission. On different computers loopback will **not** work; this release targets one machine.
+3. For a human joining locally: provide `dist/factory-partner_0.2.0.zip`, version and loopback join address. Don't install into their game profile without permission. On different computers loopback will **not** work; this release targets one machine.
 
 ## Play one useful turn
 
@@ -35,3 +35,32 @@ Inspect the target first. This example uses six iron plates if crafting from scr
 ## If changing code
 
 Server boundaries: `server.py` and `partner/fetch.py`. Agent socket: `partner/agent.py`. Chat loop: `partner/__main__.py`. Validation: `partner/policy.py`, `partner/routines.py`. Game RPC: `mod/control.lua`. Paths and construction: `mod/scripts/{executor,construction,placement}.lua`. Model adapters: `partner/models.py`. Keep all listeners local. Re-run unit tests and `python3 server.py demo`; repack and update both host and client after Lua changes.
+
+## Working a production line
+
+Read before moving. These `agent` commands also work as read-only planner options in `play` (e.g. `{"action":"find","name":"iron-ore"}`). Replace the example coordinates with actual entity centres. Findings are snapshots, not reservations.
+
+```sh
+python3 bot.py find iron-ore        # or tree, coal, a specific machine prototype
+python3 bot.py recipe lab
+python3 bot.py tech logistic-science-pack
+python3 bot.py shore                # candidate pump centres and intake directions
+python3 bot.py fits stone-furnace 4 0 north
+python3 bot.py inspect 4 0
+```
+
+`find` returns up to six matches within 128 tiles. Check `truncated`; a dense or unexplored map may require another position. `shore` checks up to 8192 ordinary water tiles within 128 and returns up to 32 pump sites. Check boiler, pipe, generator and pole clearances separately with `fits`. For example, when the pump intake faces south its outlet is to the north. Verify fluid, fuel, `status` and (for electrical entities) `power_network` via `inspect`. A connection alone doesn't prove sufficient generation. Move in stages: action coordinates must be within 64 of the character on each axis. A walk can finish within one tile. Read the new position before mining or transferring.
+
+With an existing stone furnace at (4,0), ingredients on hand and the character in reach:
+
+```sh
+python3 bot.py act '{"action":"insert","name":"stone-furnace","x":4,"y":0,"item":"coal","slot":"fuel","count":1}'
+python3 bot.py act '{"action":"insert","name":"stone-furnace","x":4,"y":0,"item":"iron-ore","slot":"input","count":2}'
+python3 bot.py inspect 4 0
+# After smelting:
+python3 bot.py act '{"action":"take","name":"stone-furnace","x":4,"y":0,"item":"iron-plate","slot":"output","count":2}'
+```
+
+Transfers request 1–100 items. Read `count` on the receipt: partial transfers persist and interrupt a routine. Stone and steel furnaces accept `fuel` and `input`; take from `output`. Boilers and burner drills accept `fuel`. Use `insert` with slot `lab` for packs. Only transfer into or out of your force's machines. Survey actions are not routine steps.
+
+For vanilla red science, wait for steam power and electronics, then handcraft a lab with an empty crafting queue. A playerless character may finish without recording lab production. For that specific pending one-lab trigger, the mod reports missing production only when the queue drains on the same character and surface, the exact accepted number of normal labs has appeared in inventory and the force's surface count is still zero. It never sets the technology to researched. Inspect `tech automation-science-pack` to confirm; this is not a fix for all modded triggers. Power the lab, feed red packs and select `python3 bot.py research logistic-science-pack` when available. Researching the technology is different from crafting a pack.

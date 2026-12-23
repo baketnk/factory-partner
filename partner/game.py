@@ -41,14 +41,18 @@ class Game:
 
     def start(self, label):
         info = self.call("ping")
-        if info.get("mod_version") != "0.1.0":
-            raise RuntimeError("Expected factory-partner 0.1.0")
+        if info.get("mod_version") != "0.2.0":
+            raise RuntimeError("Expected factory-partner 0.2.0")
         self.world = self.call("enable", enabled=True, label=label)["world_id"]
 
     def stop(self):
         self.call("enable", enabled=False)
 
     def act(self, action, timeout=195):
+        from .survey import FIELDS, survey
+
+        if action["action"] in FIELDS:
+            return dict(status="observed", data=survey(self, **action))
         end = time.monotonic() + timeout
         result = self.call("action", **action)
         while result["status"] == "running":

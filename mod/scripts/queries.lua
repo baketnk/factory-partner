@@ -286,6 +286,33 @@ end
 -- `entity` fits at {x,y}. Uses the engine check rather than action-module
 -- helpers so this query remains independent of the executor implementation.
 -- -------------------------------------------------------------------------
+-- Adjacent land centres facing water. Bound all scans, including misses.
+REGISTRY.shore = function(ctx,p)
+  local c=ctx.character
+  if not c then return {error='no character'} end
+  local s=ctx.surface
+  local tiles=s.find_tiles_filtered{position=c.position,radius=128,name='water',limit=8193}
+  local sites={}
+  for i,t in ipairs(tiles) do
+    if i>8192 then break end
+    for _,d in ipairs{{1,0,'west'},{0,1,'north'},{-1,0,'east'},{0,-1,'south'}} do
+      local pos={x=t.position.x+0.5+d[1],y=t.position.y+0.5+d[2]}
+      if s.get_tile(pos).name~='water' then
+        local spec={name='offshore-pump',position=pos,direction=defines.direction[d[3]],force=ctx.force,
+                    build_check_type=defines.build_check_type.script}
+        if s.can_place_entity(spec) then
+          spec.build_check_type=defines.build_check_type.manual
+          if s.can_place_entity(spec) then sites[#sites+1]={position=pos,direction=d[3],distance=dist(pos,c.position)} end
+        end
+      end
+    end
+  end
+  table.sort(sites,function(a,b) return a.distance<b.distance end)
+  local total=#sites
+  while #sites>32 do sites[#sites]=nil end
+  return {sites=sites,truncated=#tiles>8192 or total>32}
+end
+
 REGISTRY.can_place = function(ctx, p)
   if not (p.entity and p.x and p.y) then return {error = "need entity, x, y"} end
   if not prototypes.entity[p.entity] then
@@ -309,6 +336,8 @@ REGISTRY.can_place = function(ctx, p)
     force     = ctx.force,
     build_check_type = defines.build_check_type.manual,
   }
+  ok = ok and ctx.surface.can_place_entity{name=p.entity,position=position,direction=dir,force=ctx.force,
+      build_check_type=defines.build_check_type.script}
   ok = ok and placement.unoccupied(ctx,prototypes.entity[p.entity],position,dir)
   return {
     can_place = ok,
@@ -403,6 +432,10 @@ REGISTRY.inspect_entity = function(ctx, p)
   entry.force     = best.force and best.force.name or nil
   entry.direction = best.direction
   entry.minable   = best.minable
+  if best.type == 'lab' or best.type == 'generator' or best.type == 'electric-pole' then
+    entry.network_id = best.electric_network_id
+    entry.connected = best.is_connected_to_electric_network()
+  end
   return entry
 end
 

@@ -19,7 +19,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 MOD = "factory-partner"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 ARCHIVE = f"{MOD}_{VERSION}"
 LOCAL = "127.0.0.1"
 
@@ -261,7 +261,7 @@ def main():
             return 0
         if args.command == "play" and not (ROOT / "partner.toml").is_file():
             raise RuntimeError(
-                "Copy partner.example.toml to partner.toml and configure your primary model first."
+                "Copy partner.example.toml to partner.toml and configure your planner first."
             )
         binary, data = installation(args.factorio)
         local = ROOT / ".local-game"

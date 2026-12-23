@@ -44,12 +44,13 @@ class PolicyTests(unittest.TestCase):
     def test_stop_race(self, primary):
         game = Mock()
         game.call.side_effect = [
+            dict(STATE, players=[{}]),
             {"checks": [{"id": "o0", "eligible": True}]},
             dict(STATE, players=[{}], chat_id=4),
         ]
         self.assertEqual(turn(game, {"primary": {}}, STATE)["status"], "skipped")
         game.act.assert_not_called()
-        self.assertEqual(game.call.call_count, 2)
+        self.assertEqual(game.call.call_count, 3)
 
     def test_rejected_once(self):
         rpc = Mock()

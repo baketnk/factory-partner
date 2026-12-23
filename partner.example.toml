@@ -2,13 +2,23 @@
 name = "Rook"             # 1-24 ASCII letters, digits, spaces, - or _
 style = "Ask before changing a layout. Prefer small experiments. Speak plainly."
 steps = 4                 # maximum turns per !bot request, 1..20
-limit = 24                # maximum turns per launch, 1..200
+limit = 24                # maximum full planner turns per launch, 1..200
 
-[primary]
+[constant]                # legacy [primary] also works instead of [constant]
 model = "your-chat-model"
 url = "http://127.0.0.1:8080/v1/chat/completions"
 timeout = 45
 # key_env = "FACTORY_PRIMARY_KEY"  # name of environment variable, NOT its value
+
+# Optional full planner. Without every/escalate_after, only !bot heavy <goal> uses it.
+# [heavy]
+# model = "your-heavy-chat-model"
+# url = "http://127.0.0.1:8082/v1/chat/completions"
+# timeout = 60
+# key_env = "FACTORY_HEAVY_KEY"
+# max_calls = 4            # required hard per-launch cap, 1..limit
+# every = 4                # optional: every Nth turn of each goal, 2..20
+# escalate_after = 2       # optional: consecutive stalled constant turns, 1..19
 
 # Experimental and optional: uncomment the entire section to rank alternatives with a second model.
 # [decision]

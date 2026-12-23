@@ -2,7 +2,7 @@
 
 import json
 import re
-from .policy import select, validate
+from .policy import select, validate, READS
 
 HELP = """
 You can teach yourself reusable routines. Return ONLY {"define":"four_belts","steps":[{"action":"craft","recipe":"transport-belt","count":2},{"action":"line","item":"transport-belt","x":0,"y":0,"direction":"east","count":4}]} to save a tool without executing it. Use a new lowercase identifier, 1-5 steps, no mine or nested tools. In definitions x,y are offsets from an anchor. To perform a known tool return ONLY {"use":"four_belts","x":18.5,"y":0.5}. These are absolute anchor coordinates. A use ends the errand. Never retry a partial build blindly. If only asked to define, do not use it."""
@@ -14,7 +14,10 @@ def check(name, steps):
     if not isinstance(steps, list) or not 1 <= len(steps) <= 5:
         raise ValueError("one to five steps required")
     for step in steps:
-        if not validate(step, {"position": {"x": 0, "y": 0}, "targets": []}):
+        if (
+            not validate(step, {"position": {"x": 0, "y": 0}, "targets": []})
+            or step["action"] in READS
+        ):
             raise ValueError("invalid routine step")
 
 
@@ -63,6 +66,8 @@ class Book:
             action = select(game, now, {"options": [a]})
             receipt = game.act(action)
             receipts.append(receipt)
-            if receipt["status"] != "completed":
+            if receipt["status"] != "completed" or (
+                a["action"] in ("take", "insert") and receipt.get("count") != a["count"]
+            ):
                 return dict(status="incomplete", receipts=receipts)
         return dict(status="completed", receipts=receipts)

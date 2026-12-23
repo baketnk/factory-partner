@@ -5,6 +5,7 @@ import json
 from .game import Game, Rejected
 from .policy import select, PROMPT
 from . import models
+from .planner import Schedule, constant_model
 from .routines import Book, HELP
 from pathlib import Path
 
@@ -49,43 +50,61 @@ def scene(game, after):
                 params={"force": "any", "type": kind, "radius": 40, "limit": 5},
             )
             state["targets"].extend(result.get("entities") or [])
+    state["research"] = game.call("science")
     return state
 
 
 def turn(game, cfg, state, book=None):
-    if book is not None:
-        state["tools"] = book.tools
-    plan = models.complete(
-        cfg["primary"], PROMPT + (HELP if book is not None else ""), state
-    )
-    if book is not None and "define" in plan:
-        now = game.call("brief", after=state["chat_id"])
-        if not now.get("players") or now["chat_id"] != state["chat_id"]:
-            return dict(status="interrupted")
-        book.define(plan["define"], plan.get("steps"))
-        game.call("say", message="Learned tool: " + plan["define"])
-        return dict(defined=plan["define"])
-    if book is not None and "use" in plan:
-        return book.run(game, state, plan["use"], plan.get("x"), plan.get("y"))
-    if plan.get("done") is True:
-        return {"status": "done"}
-    decide = None
-    if "decision" in cfg:
+    return _turn(game, constant_model(cfg), cfg.get("decision"), state, book)
 
-        def decide(payload, choices):
-            return models.choose(cfg["decision"], payload, choices)
 
-    action = select(game, state, plan, decide)
+class _StaleTurn(Exception):
+    pass
+
+
+def _check_turn(game, state):
     latest = game.call("brief", after=state["chat_id"])
     if (
         not latest.get("players")
         or latest["chat_id"] != state["chat_id"]
         or latest.get("position") != state.get("position")
+        or latest.get("surface") != state.get("surface")
     ):
-        return {
-            "status": "skipped",
-            "detail": "player left, new chat or character moved",
-        }
+        raise _StaleTurn
+
+
+def _turn(game, planner, decision, state, book):
+    if book is not None:
+        state["tools"] = book.tools
+    plan = models.complete(planner, PROMPT + (HELP if book is not None else ""), state)
+    defining = book is not None and "define" in plan
+    using = book is not None and "use" in plan
+    if not defining and not using and plan.get("done") is True:
+        return {"status": "done"}
+    try:
+        _check_turn(game, state)
+    except _StaleTurn:
+        if defining or using:
+            return dict(status="interrupted")
+        return _skipped()
+    if defining:
+        book.define(plan["define"], plan.get("steps"))
+        game.call("say", message="Learned tool: " + plan["define"])
+        return dict(defined=plan["define"])
+    if using:
+        return book.run(game, state, plan["use"], plan.get("x"), plan.get("y"))
+    decide = None
+    if decision is not None:
+
+        def decide(payload, choices):
+            _check_turn(game, state)
+            return models.choose(decision, payload, choices)
+
+    try:
+        action = select(game, state, plan, decide)
+        _check_turn(game, state)
+    except _StaleTurn:
+        return _skipped()
     speech = plan.get("say")
     if (
         isinstance(speech, str)
@@ -101,13 +120,24 @@ def turn(game, cfg, state, book=None):
     return result
 
 
-def play(game, cfg):
+def _skipped():
+    return {
+        "status": "skipped",
+        "detail": "player left, new chat or character moved",
+    }
+
+
+def play(game, cfg, *, schedule=None):
+    if schedule is None:
+        schedule = Schedule(cfg)
     book = Book(Path(".local-game/play") / ("tools-" + game.world + ".json"))
+    decision = cfg.get("decision")
     after = game.call("brief")["chat_id"]
     left = 0
     history = []
     requests = 0
     goal = ""
+    explicit = False
     print(
         "Waiting. Type !bot followed by a goal in game. !bot stop pauses future turns.",
         flush=True,
@@ -115,28 +145,45 @@ def play(game, cfg):
     while True:
         time.sleep(1)
         state = game.call("brief", after=after)
+        after = state["chat_id"]
         if not state.get("players"):
             left = 0
             continue
         if state.get("messages"):
-            after = state["chat_id"]
             goal = state["messages"][-1].strip()
-            history = []
+            history.clear()
+            schedule.reset()
+            explicit = False
             left = 0 if goal.lower() == "stop" or not goal else cfg["steps"]
+            words = goal.split(maxsplit=1)
+            if words and words[0].lower() == "heavy":
+                if len(words) == 1:
+                    game.call("say", message="Usage: !bot heavy <goal>")
+                    left = 0
+                elif not schedule.remaining:
+                    game.call(
+                        "say", message="Heavy planner unavailable or out of turns."
+                    )
+                    left = 0
+                else:
+                    explicit, goal = True, words[1]
         if not left or not state.get("position"):
             continue
         state = scene(game, after)
-        if state["chat_id"] != after:
-            after = state["chat_id"] if not state.get("messages") else after
+        if not state.get("players"):
+            after = state["chat_id"]
+            left = 0
+            continue
+        if state["chat_id"] != after or not state.get("position"):
             continue
         state.update(
             goal=goal, recent=history[-4:], style=cfg.get("style", ""), steps_left=left
         )
-        if goal == "tools":
+        if not explicit and goal == "tools":
             game.call("say", message="Tools: " + (", ".join(book.tools) or "none yet"))
             left = 0
             continue
-        if goal.startswith("run "):
+        if not explicit and goal.startswith("run "):
             left = 0
             try:
                 _, name, x, y = goal.split()
@@ -144,16 +191,25 @@ def play(game, cfg):
             except (ValueError, Rejected) as e:
                 print("Tool stopped:", e, flush=True)
             continue
+        planner, heavy = schedule.take(explicit and not history)
         left -= 1
         requests += 1
         try:
-            result = turn(game, cfg, state, book)
+            result = _turn(game, planner, decision, state, book)
         except (ValueError, Rejected, models.ModelError) as e:
             result = {"error": str(e)[:200]}
             if isinstance(e, models.ModelError):
                 left = 0
-        if result.get("status") in ("done", "incomplete", "completed", "interrupted"):
+        if result.get("status") in (
+            "done",
+            "incomplete",
+            "completed",
+            "interrupted",
+            "skipped",
+        ):
             left = 0
+        schedule.record(heavy, result)
+        result["planner"] = "heavy" if heavy else "constant"
         history.append(result)
         print(json.dumps(result), flush=True)
         if requests >= cfg["limit"]:
@@ -168,12 +224,7 @@ def main(mode):
     if mode == "play":
         with open("partner.toml", "rb") as f:
             cfg = tomllib.load(f)
-        if not (
-            1 <= cfg["steps"] <= 20
-            and 1 <= cfg["limit"] <= 200
-            and cfg["primary"]["model"]
-        ):
-            raise ValueError("Check partner.toml")
+        schedule = Schedule(cfg)
     elif mode not in ("demo", "agent"):
         raise ValueError("Use demo or play")
     game = Game()
@@ -190,7 +241,7 @@ def main(mode):
         elif mode == "demo":
             demo(game)
         else:
-            play(game, cfg)
+            play(game, cfg, schedule=schedule)
     finally:
         game.stop()
 

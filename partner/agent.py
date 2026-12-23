@@ -11,6 +11,10 @@ SOCKET = ".local-game/play/partner.sock"
 
 def handle(game, book, req, scene):
     op = req["op"]
+    from .survey import FIELDS, survey
+
+    if op in FIELDS:
+        return survey(game, op, **{k: v for k, v in req.items() if k != "op"})
     if op == "look":
         return scene(game, req.get("after", 0))
     if op == "research":

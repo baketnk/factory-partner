@@ -2,6 +2,37 @@
 
 `partner.models` uses the Python 3.11 standard library. It sends JSON over HTTP, asks for JSON in chat responses, and returns data without executing tool calls or actions.
 
+## Full planner scheduling in `play`
+
+Configure `[constant]` for ordinary `!bot <goal>` turns. Existing `[primary]`
+configurations still work unchanged; use one section or the other. Both
+`[constant]` and `[heavy]` use the chat completion API below. No heavy model or
+cloud endpoint is selected automatically; the example uses loopback.
+
+- Without `[heavy]`, all planner turns use the constant model. With `[heavy]`,
+  `!bot heavy <goal>` requests it for the first turn only. Later turns follow
+  normal scheduling. If heavy is unavailable or its cap is spent, the explicit
+  request is refused, not sent to another model.
+- Automatic heavy turns are off unless you set `every` (2–20: each Nth turn of
+  the current goal) or `escalate_after` (1–19: after that many consecutive
+  constant turns with planning/action errors or failed/rejected action receipts).
+  Escalation uses the next available turn, not an extra call. A successful
+  constant turn or a heavy turn clears the stall streak; a new goal resets
+  cadence and streak. Finished errands and model API errors don't escalate.
+- `[heavy].max_calls` is required (1 through `limit`). It counts every heavy
+  attempt, including errors and results discarded after a stop or disconnect.
+  It is shared across goals and does not reset on reconnect. After it runs out,
+  automatic scheduling uses only constant turns. Each heavy attempt also
+  consumes one of the normal `steps` and `limit` turns.
+- Both planners see the same observation, toolbook, goal and up to four recent
+  results, including action receipts. They use the same validation and control
+  the same character, one turn at a time. `[decision]` remains optional (and
+  can use D3); it only ranks surviving alternatives from either planner.
+- `!bot stop` or an observed disconnect stops the current goal. Reconnect and
+  issue a new goal to resume. An in-flight request or already issued action
+  cannot be recalled, but a stale plan is not applied. `!bot tools` and
+  `!bot run ...` don't call a model or spend planner turns.
+
 ## OpenAI-compatible chat
 
 ```python
@@ -75,3 +106,23 @@ Run the fake-localhost tests without provider credentials:
 ```sh
 python3 -B -m unittest discover -s tests -p test_models.py
 ```
+
+### Example: two local chat servers
+
+Use the real model IDs advertised by your endpoints. Replace the example sections rather than appending duplicate TOML tables. Top-level settings go before any `[section]`.
+
+```toml
+steps = 6
+limit = 24
+[constant]
+model = "small-local"
+url = "http://127.0.0.1:8080/v1/chat/completions"
+[heavy]
+model = "large-local"
+url = "http://127.0.0.1:8082/v1/chat/completions"
+max_calls = 3
+every = 4
+escalate_after = 2
+```
+
+With no stalls a six-turn goal uses constant, constant, constant, heavy, constant, constant. Two consecutive failed constant turns can move a heavy turn earlier. The periodic counter still counts every attempted planner turn. `max_calls` counts requests, not tokens or money. Restarting resets the counters. The `planner` field in logged results identifies the role. If using a remote endpoint, both planners can see recent game results (including surveys, research, coordinates and the other planner's choices); configure only endpoints you trust.

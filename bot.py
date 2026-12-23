@@ -11,6 +11,12 @@ def main():
     ops.add_parser("research").add_argument("name", nargs="?")
     ops.add_parser("say").add_argument("message")
     ops.add_parser("act").add_argument("option", type=json.loads)
+    from partner.survey import FIELDS
+
+    for op, fields in FIELDS.items():
+        cmd = ops.add_parser(op)
+        for key in fields:
+            cmd.add_argument(key, type=float if key in ("x", "y") else str)
     ops.add_parser("tools")
     ops.add_parser("shutdown")
     learn = ops.add_parser("learn")

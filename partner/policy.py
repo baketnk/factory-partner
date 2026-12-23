@@ -2,8 +2,19 @@
 
 import re
 from .game import Rejected
+from .survey import FIELDS as READS
 
+SLOTS = {
+    "stone-furnace": {"insert": ("fuel", "input"), "take": ("output",)},
+    "steel-furnace": {"insert": ("fuel", "input"), "take": ("output",)},
+    "burner-mining-drill": {"insert": ("fuel",)},
+    "boiler": {"insert": ("fuel",)},
+    "lab": {"insert": ("lab",)},
+}
 FIELDS = {
+    **READS,
+    "insert": ("name", "x", "y", "item", "slot", "count"),
+    "take": ("name", "x", "y", "item", "slot", "count"),
     "craft": ("recipe", "count"),
     "walk_to": ("x", "y"),
     "mine": ("name", "x", "y", "count"),
@@ -16,6 +27,8 @@ Only respond with a JSON object: {"say":"optional short in-game reply", "options
 Offer 1-4 useful alternatives in preference order. Options are alternatives, NOT a sequence.
 Supported fields, all required: craft(recipe,count), walk_to(x,y), mine(name,x,y,count),
 place(item,x,y,direction), wait(seconds). Counts 1..5, wait 1..10. Direction north/east/south/west.
+Read-only options: find(name) within 128 tiles, inspect(x,y), recipe(name), tech(name), shore(), fits(item,x,y,direction).
+Machine options insert(name,x,y,item,slot,count) or take(name,x,y,item,slot,count) use exact centre in reach, count 1..100. Insert fuel into stone/steel furnace, boiler, burner-mining-drill; insert input into stone/steel furnace; take output from stone/steel furnace. Insert science packs into lab slot lab. Observe actual transfer count.
 Use absolute coordinates. Placement includes walking. A belt is transport-belt, centered on half-integers.
 One option may be {"action":"line","item":"transport-belt","x":12.5,"y":0.5,"direction":"east","count":2} to build 1..5 adjacent belts starting there.
 Use absolute coordinates. Mining only targets listed natural resources or trees. Walk close first.
@@ -40,13 +53,17 @@ def validate(p, state):
             ):
                 return False
         elif k in ("seconds", "count"):
-            if type(v) != int or not 1 <= v <= (10 if k == "seconds" else 5):
+            if type(v) != int or not 1 <= v <= (
+                10 if k == "seconds" else 100 if act in ("insert", "take") else 5
+            ):
                 return False
         elif k == "direction":
             if v not in ("north", "east", "south", "west"):
                 return False
         elif not isinstance(v, str) or not re.fullmatch("[A-Za-z0-9_-]{1,90}", v):
             return False
+    if act in ("insert", "take"):
+        return p["slot"] in SLOTS.get(p["name"], {}).get(act, ())
     if act == "line":
         return p["item"] == "transport-belt"
     if act == "mine":
@@ -61,6 +78,27 @@ def select(game, state, plan, decide=None):
     raw = plan.get("options")
     if not isinstance(raw, list) or not 1 <= len(raw) <= 4:
         raise ValueError("expected one to four options")
+    # A dense patch can crowd a specific ore out of the five nearest targets.
+    # Recheck its exact position, not a model-supplied claim about entity type.
+    for a in raw:
+        if not isinstance(a, dict) or a.get("action") != "mine" or validate(a, state):
+            continue
+        target = dict(name=a.get("name"), position={k: a.get(k) for k in ("x", "y")})
+        if not validate(a, dict(state, targets=[target])):
+            continue
+        result = game.call(
+            "query",
+            name="find_entities",
+            params=dict(
+                name=a["name"], x=a["x"], y=a["y"], radius=1, limit=6, force="any"
+            ),
+        )
+        extra = [
+            t
+            for t in result.get("entities") or []
+            if t.get("type") in ("tree", "resource")
+        ]
+        state = dict(state, targets=state["targets"] + extra)
     options = {f"o{i}": a for i, a in enumerate(raw) if validate(a, state)}
     # Deduplicate by value before paying for a choice.
     distinct = {}
@@ -76,11 +114,14 @@ def select(game, state, plan, decide=None):
         candidates=[
             dict(id=i, action=a)
             for i, a in options.items()
-            if a["action"] not in ("place", "line")
+            if a["action"] not in ("place", "line") and a["action"] not in READS
         ],
     )["checks"]
     valid = {c["id"]: options[c["id"]] for c in checks if c["eligible"]}
     for key, a in options.items():
+        if a["action"] in READS:
+            valid[key] = a
+            continue
         if a["action"] not in ("place", "line"):
             continue
         try:
