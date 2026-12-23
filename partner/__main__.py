@@ -1,3 +1,5 @@
+import os
+from . import record
 import sys
 import time
 import tomllib
@@ -109,7 +111,12 @@ def _turn(game, planner, decision, state, book):
 
         def decide(payload, choices):
             _check_turn(game, state)
-            return models.choose(decision, payload, choices)
+            previous = record.role
+            try:
+                record.role = "decision"
+                return models.choose(decision, payload, choices)
+            finally:
+                record.role = previous
 
     try:
         action = select(game, state, plan, decide)
@@ -218,6 +225,8 @@ def play(game, cfg, *, schedule=None):
         state['call_budget'] = schedule.budget.snapshot()
         left -= 1
         requests += 1
+        record.role = "heavy" if heavy else "constant"
+        record.emit("turn", number=requests)
         try:
             result = _turn(game, planner, decision, state, book)
         except (ValueError, Rejected, models.ModelError) as e:
@@ -234,6 +243,14 @@ def play(game, cfg, *, schedule=None):
             left = 0
         schedule.record(heavy, result)
         result["planner"] = "heavy" if heavy else "constant"
+        record.emit(
+            "outcome",
+            number=requests,
+            status="error"
+            if "error" in result
+            else result.get("status", result.get("receipt", {}).get("status")),
+        )
+        record.role = "agent"
         history.append(result)
         print(json.dumps(result), flush=True)
         if requests >= cfg["limit"]:
@@ -251,6 +268,8 @@ def main(mode):
         schedule = Schedule(cfg)
     elif mode not in ("demo", "agent"):
         raise ValueError("Use demo or play")
+    if os.environ.get("PARTNER_EVENTS") == "yes":
+        record.start(".local-game/play/logs")
     game = Game()
     game.start(cfg.get("name", "Partner"))
     try:

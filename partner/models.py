@@ -137,7 +137,10 @@ def _post(config, body):
         raise ModelError("Model request failed") from None
     finally:
         connection.close()
-    return _json_object(data)
+    result=_json_object(data)
+    from . import record
+    record.model(result)
+    return result
 
 
 def complete(config: dict, system: str, payload: dict) -> dict:

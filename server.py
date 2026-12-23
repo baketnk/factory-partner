@@ -109,7 +109,7 @@ def stop(process, timeout, sig=signal.SIGTERM):
     return process.returncode
 
 
-def run_game(mode, binary, data, run, state, game_port):
+def run_game(mode, binary, data, run, state, game_port, *, replay=False, log=False):
     from partner.rcon import Rcon, RconError
 
     mods = run / "mods"
@@ -157,9 +157,22 @@ def run_game(mode, binary, data, run, state, game_port):
     with state_directory(save.parent):
         if save.is_symlink():
             raise RuntimeError(f"Refusing a symlinked save: {save}")
+        if replay and save.exists():
+            from zipfile import ZipFile
+
+            with ZipFile(save) as archive:
+                if not any(n.endswith("/replay.dat") for n in archive.namelist()):
+                    raise RuntimeError(
+                        "Replay must be enabled at world creation; use a new checkout"
+                    )
         if not save.exists():
             fresh = run / "new-world.zip"
-            creator = subprocess.Popen(engine + ["--create", str(fresh)], **options)
+            creator = subprocess.Popen(
+                engine
+                + ["--create", str(fresh)]
+                + (["--enable-replay"] if replay else []),
+                **options,
+            )
             try:
                 if creator.wait():
                     raise failure("Factorio could not create a fresh Space Age save")
@@ -210,6 +223,7 @@ def run_game(mode, binary, data, run, state, game_port):
             )
         env = dict(
             os.environ,
+            PARTNER_EVENTS="yes" if log else "no",
             PARTNER_RCON_HOST=LOCAL,
             PARTNER_RCON_PORT=str(rcon_port),
             PARTNER_RCON_PASSWORD=password,
@@ -245,7 +259,19 @@ def main():
     parser.add_argument(
         "--port", type=int, help="loopback game UDP port (play: 34197; demo: automatic)"
     )
+    parser.add_argument(
+        "--replay",
+        action="store_true",
+        help="enable Factorio replay on a fresh agent/play world",
+    )
+    parser.add_argument(
+        "--event-log",
+        action="store_true",
+        help="write private JSONL action metadata to .local-game/play/logs",
+    )
     args = parser.parse_args()
+    if (args.replay or args.event_log) and args.command not in ("agent", "play"):
+        parser.error("recording requires agent or play")
     if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     try:
@@ -282,7 +308,16 @@ def main():
                     raise RuntimeError(
                         "A Factory Partner play server is already running"
                     ) from None
-                return run_game(args.command, binary, data, run, state, args.port)
+                return run_game(
+                    args.command,
+                    binary,
+                    data,
+                    run,
+                    state,
+                    args.port,
+                    replay=args.replay,
+                    log=args.event_log,
+                )
     except KeyboardInterrupt:
         return 130
     except (OSError, RuntimeError, ValueError) as error:

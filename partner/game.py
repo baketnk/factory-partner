@@ -1,3 +1,4 @@
+from . import record
 import json
 import os
 import time
@@ -35,6 +36,8 @@ class Game:
                 "/partner-rpc " + json.dumps(request, allow_nan=False)
             )
         )
+        if record.path:
+            record.rpc(method,params,response.get('result') if response['ok'] else {'status':'rejected'})
         if not response["ok"]:
             raise Rejected(response["error"])
         return response["result"]
