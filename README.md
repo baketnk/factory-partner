@@ -1,0 +1,57 @@
+# Factory Partner
+
+Give a model a character on your Factorio team. **It can define new tools while you play** by combining actions into reusable, parameterized routines. Try `!bot Craft one gear, then stop.` You can see the character move, share the same factory and watch inventory change. There's no bundled personality, trained policy, game, or inference service.
+
+**Experimental Linux launcher.** Python 3.11+ (standard library), a licensed Factorio **2.1 with Space Age** installation (2.1.22 minimum; tested on 2.1.28), and a matching graphical client for play. Use the standalone Linux executable if your Steam setup won't allow two instances. Not for 2.0, remote servers, or existing saves.
+
+## Try it without a model
+
+```sh
+git clone https://github.com/baketnk/factory-partner.git
+cd factory-partner
+python3 server.py demo
+```
+
+This packs the mod, creates a disposable world, spawns a character, crafts one gear, verifies two plates spent and elapsed ticks, sends a chat message and shuts down. Look for `PASS`. No player, keys or model calls needed. Supply `--factorio /path/to/bin/x64/factorio` after `demo` or `play` if Steam detection fails.
+
+## Play locally
+
+1. `cp partner.example.toml partner.toml`. Edit the name, style, limits and **[primary]** model ID and full OpenAI-compatible chat URL. Start your inference service separately. If it needs a bearer token, set the environment variable you name in `key_env`. No provider SDK. Do not put secrets into prompts, URLs or chat.
+2. `python3 server.py pack`. Copy `dist/factory-partner_0.1.0.zip` into your client's mods folder (usually `~/.factorio/mods/`). Enable it and Space Age with its dependencies. Disable unrelated mods. Match the host's game version. This is a local mod, not a portal download.
+3. `python3 server.py play`. The launcher creates or resumes its **own** `.local-game/play/saves/world.zip`. It listens on loopback only. Multiplayer → Connect to address → `127.0.0.1:34197` (change via `--port`). Don't expose RCON; the generated admin password is process-local to this run but may be visible to local process inspectors. Use a trusted machine.
+4. Once joined, type `!bot Craft a single iron gear wheel` in game chat. Try a small build with supplies in inventory: `!bot Craft two belts, then lay them east starting at 4.5, 0.5`. Terrain may get in the way. Check receipts in the terminal. `!verbose on` shows extra in-game narration. A blocked action is not proof the goal is impossible.
+5. `!bot stop` cancels future decisions, **not** an already issued operation or billable request. Ctrl-C in the launcher saves and stops the local game. Back up your world before experimenting. The simulation runs even with no clients until stopped.
+
+## Teach a tool while playing
+
+Try this in game chat (the first line asks your model to **design** the routine):
+
+```text
+!bot Define four_belts: craft belts twice, lay 4 east from anchor. Don't run yet.
+!bot tools
+!bot run four_belts 18.5 0.5
+```
+
+Wait for `Learned tool: four_belts` before continuing. The name and actual steps depend on your model. Inspect `.local-game/play/tools-<world>.json` before using a new tool. The list and direct `run` commands need no inference. For another run bring more materials and use a new anchor. A belt recipe produces two belts. Construction can partially succeed; check inventory and the terminal before repeating it.
+
+The model sees its toolbook on future turns and can also invoke a tool on its own during a request. A definition looks like this:
+
+```json
+{"define":"four_belts","steps":[{"action":"craft","recipe":"transport-belt","count":2},{"action":"line","item":"transport-belt","direction":"east","x":0,"y":0,"count":4}]}
+```
+
+`{"use":"four_belts","x":18.5,"y":0.5}` supplies the absolute anchor. Coordinates in steps are relative to that anchor. Up to 12 tools per world, 1–5 checked steps each. No recursion, mining in routines, or runtime code loading. A new message or disconnect interrupts between steps. The JSON file lives next to the world, not inside the save. Move both if migrating; stop the server before manually editing. This is composition, not live Lua rewriting: adding an engine primitive requires updating the mod on host and client.
+
+## Build your own experience
+
+- **Planner**: `partner/policy.py` contains the default prompt, field constraints and candidate filtering. `partner/__main__.py` builds the observation and passes recent results back to the planner. Replies are JSON, not shell commands. The optional `say` is public game chat. Keep it short. Return `{"done":true}` to end an errand.
+- **Decision model (experimental, off by default)**: without `[decision]` the first surviving option wins. When enabled, a second model chooses between distinct alternatives or declines. It is not called for a single remaining option. It does **not** replace planner calls. [Adapter contract and D3 example](docs-models.md).
+- **Movement**: `line` is one intent, not four instructions to move four times. The controller expands a straight belt segment into ordered placements and previews material costs. `mod/scripts/construction.lua` picks off-belt work stands, asks the engine for paths, tries alternate positions, and checks collisions and reach at placement time. Partial builds persist. Read the returned counts before retrying. `walk_to` is a simpler direct path request; mining requires an already reachable natural target.
+- **Adding an action**: implement or inspect the game-side handler in `mod/scripts/executor.lua`. Add validation AND an explanation to `partner/policy.py`, then add tests. Never pass raw model responses to RCON. The lower-level mod supports many more operations than the six exposed here. Only reviewed, explicitly allowed commands should be given to a model.
+- **Data and cost**: a connected player on the same surface issues `!bot` goals (keep under 85 bytes). Regular chat isn't sent to the models; the mod keeps recent chat inside the save. Configured endpoints receive goal, style, positions, nearby resources, inventory and recent outcomes. An optional ranker also sees candidates. Untrusted chat can steer gameplay. Use a new world. No inference while idle. At most one planner call and one optional decision call per turn. Set provider-side spending limits too. Only named routines persist, not a conversation or autonomous loop.
+
+## Development
+
+`python3 -m unittest discover -s tests` runs offline tests, including loopback model fixtures. `python3 server.py demo` tests a real engine. See [test notes](TESTING.md) for coverage and gaps.
+
+MIT. Derived from [AI Player v3](mod/UPSTREAM.md); retain the [mod notice](mod/LICENSE) and [project license](LICENSE). Unofficial; not affiliated with Wube Software. No game assets distributed.

@@ -1,0 +1,16 @@
+*
+!*/
+!.gitignore
+!*.md
+!LICENSE
+!mod/*.lua
+!mod/scripts/*.lua
+!mod/info.json
+!partner/*.py
+!tests/*.py
+!server.py
+!test_server.py
+!partner.example.toml
+.local-game/
+dist/
+__pycache__/

@@ -1,0 +1,13 @@
+{
+  "name": "factory-partner",
+  "version": "0.1.0",
+  "title": "Factory Partner",
+  "author": "baketnk, AI Player v3 contributors",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.22",
+    "space-age >= 2.1.22"
+  ],
+  "description": "Host a co-op character controlled by an external agent. Physical movement, crafting, mining, construction and chat.",
+  "homepage": "https://github.com/baketnk/factory-partner"
+}

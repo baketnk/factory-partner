@@ -1,0 +1,19 @@
+# Copy this file to partner.toml (ignored by git). No secrets in this file.
+name = "Rook"             # 1-24 ASCII letters, digits, spaces, - or _
+style = "Ask before changing a layout. Prefer small experiments. Speak plainly."
+steps = 4                 # maximum turns per !bot request, 1..20
+limit = 24                # maximum turns per launch, 1..200
+
+[primary]
+model = "your-chat-model"
+url = "http://127.0.0.1:8080/v1/chat/completions"
+timeout = 45
+# key_env = "FACTORY_PRIMARY_KEY"  # name of environment variable, NOT its value
+
+# Experimental and optional: uncomment the entire section to rank alternatives with a second model.
+# [decision]
+# kind = "openai"         # or "d3" with the native decision endpoint
+# model = "your-decision-model"
+# url = "http://127.0.0.1:8081/v1/chat/completions"
+# timeout = 10
+# key_env = "FACTORY_DECISION_KEY"
