@@ -29,6 +29,11 @@ class Transfers(unittest.TestCase):
             self.try_action("assembling-machine-1", "take", "iron-gear-wheel"), "output"
         )
 
+    def test_take_coal_from_burner_drill(self):
+        self.assertEqual(self.try_action("burner-mining-drill", "take", "coal"), "fuel")
+        with self.assertRaises(ValueError):
+            self.try_action("boiler", "take", "coal")
+
     def test_no_guessing(self):
         for changes in [
             dict(position=dict(x=1.5, y=2)),

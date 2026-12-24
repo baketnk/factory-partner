@@ -38,6 +38,8 @@ Server boundaries: `server.py` and `partner/fetch.py`. Agent socket: `partner/ag
 
 ## Working a production line
 
+For facing burner drills on coal, `python3 bot.py act '{"action":"take","x":-42,"y":-6,"item":"coal","count":3}'` withdraws from the drill’s fuel inventory. Substitute the actual centre and leave enough fuel for the loop to keep running; there is no automatic reserve.
+
 Read before moving. These `agent` commands also work as read-only planner options in `play` (e.g. `{"action":"find","name":"iron-ore"}`). Replace the example coordinates with actual entity centres. Findings are snapshots, not reservations.
 
 ```sh
