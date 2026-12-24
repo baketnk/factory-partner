@@ -15,6 +15,10 @@ def handle(game, book, req, scene):
 
     if op in FIELDS:
         return survey(game, op, **{k: v for k, v in req.items() if k != "op"})
+    if op == "map":
+        from .charted_map import observe
+
+        return observe(game, **{k: v for k, v in req.items() if k != "op"})
     if op == "targets":
         import tomllib
         from .production import targets, report

@@ -40,7 +40,7 @@ This packs the mod, creates a disposable world, spawns a character, crafts one g
 Set [per-model call limits](docs-models.md#call-counters) in `partner.toml`; type `!bot budget` in game to check remaining calls.
 
 1. `cp partner.example.toml partner.toml`. Edit the name, style, limits and **[constant]** model ID and full OpenAI-compatible chat URL. Start your inference service separately. If it needs a bearer token, set the environment variable you name in `key_env`. No provider SDK. Do not put secrets into prompts, URLs or chat.
-2. `python3 server.py pack`. Copy `dist/factory-partner_0.2.2.zip` into your client's mods folder (usually `~/.factorio/mods/`). Enable it and Space Age with its dependencies. Disable unrelated mods. Match the host's game version. This is a local mod, not a portal download.
+2. `python3 server.py pack`. Copy `dist/factory-partner_0.3.0.zip` into your client's mods folder (usually `~/.factorio/mods/`). Enable it and Space Age with its dependencies. Disable unrelated mods. Match the host's game version. This is a local mod, not a portal download.
 3. `python3 server.py play`. The launcher creates or resumes its **own** `.local-game/play/saves/world.zip`. It listens on loopback only. Multiplayer → Connect to address → `127.0.0.1:34197` (change via `--port`). Don't expose RCON; the generated admin password is process-local to this run but may be visible to local process inspectors. Use a trusted machine.
 4. Once joined, type `!bot Craft a single iron gear wheel` in game chat. Try a small build with supplies in inventory: `!bot Craft two belts, then lay them east starting at 4.5, 0.5`. Terrain may get in the way. Check receipts in the terminal. `!verbose on` shows extra in-game narration. A blocked action is not proof the goal is impossible.
 5. `!bot stop` cancels future decisions, **not** an already issued operation or billable request. Ctrl-C in the launcher saves and stops the local game. Back up your world before experimenting. The simulation runs even with no clients until stopped.
@@ -71,11 +71,15 @@ In `play`, **constant** is the regular full planner, not a background polling lo
 
 Start with [partner.example.toml](partner.example.toml). A local chat endpoint can do normal work; uncomment `[heavy]` and set its URL, model ID and `max_calls` to add a stronger planner. Leave both automatic triggers commented for manual use only. For example, `!bot heavy Plan the next power expansion` starts with one heavy turn; ordinary turns then resume. Use `!bot stop` to cancel further turns. See [scheduling, budgets and data sent](docs-models.md). `[decision]` is a separate experimental ranker, not a prerequisite.
 
-**Upgrade:** 0.1 `[primary]` still works instead of `[constant]`. Stop the old server, keep a copy of your save and toolbook, update the checkout and replace the client mod with the matching 0.2.2 ZIP. The launcher repacks its own server mod. The lab fix applies to new crafts, not previously missing events.
+**Upgrade:** 0.1 `[primary]` still works instead of `[constant]`. Stop the old server, keep a copy of your save and toolbook, update the checkout and replace the client mod with the matching 0.3.0 ZIP. The launcher repacks its own server mod. The lab fix applies to new crafts, not previously missing events.
 
 ## Early factory controls
 
 See the [agent field guide](AGENTS.md#working-a-production-line) for resource search, shore scouting, placement checks, moving goods and checking a machine's electrical network. The guide also explains the limited workaround for playerless lab crafts. [Test notes](TESTING.md) distinguish the manual green science run from release tests.
+
+In agent mode, `python3 bot.py map --svg overview.svg` prints a bounded charted map as JSON and saves an optional offline SVG. See [charted map observation](docs-map.md) for layers, coordinates and fog rules.
+
+For direct Python control, see [construction guide](docs-build.md): use the local socket, preview repeated layouts, resume interrupted builds and route small poles around obstacles.
 
 ## Build your own experience
 
@@ -109,7 +113,7 @@ See [agent instructions](AGENTS.md) for wiring machines and checking throughput.
 
 `python3 bot.py look` and both planner roles get `factory_warnings`, even without science goals. Use `python3 bot.py warnings -30 20` to center a read-only scan on a worksite. Counts include depleted drills, no/low or disconnected power, missing fuel and ammo as reported by the engine. Ordinary output backlogs and idle inputs aren't alarms. Inserters include resolved pickup/drop targets where available. An absent target isn't proof of a broken route.
 
-This is a snapshot of selected production, power, logistics and defense machine types on the character's surface and force within 96 tiles. At most 2,048 entities are scanned; check `scan_truncated`. Up to three examples per status are shown; `omitted` counts other matches. No automatic repairs or changes to the research plan. Use matching 0.2.2 host and client mods on the next restart.
+This is a snapshot of selected production, power, logistics and defense machine types on the character's surface and force within 96 tiles. At most 2,048 entities are scanned; check `scan_truncated`. Up to three examples per status are shown; `omitted` counts other matches. No automatic repairs or changes to the research plan. Use matching 0.3.0 host and client mods on the next restart.
 
 ### Will the line run without you? (0.2.2)
 

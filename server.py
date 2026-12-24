@@ -19,7 +19,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 MOD = "factory-partner"
-VERSION = "0.2.2"
+VERSION = "0.3.0"
 ARCHIVE = f"{MOD}_{VERSION}"
 LOCAL = "127.0.0.1"
 

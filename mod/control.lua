@@ -15,6 +15,7 @@ local circuits = require("scripts.circuits")
 local research_events = require("scripts.research_events")
 local alerts = require("scripts.alerts")
 local views = require("scripts.views")
+local charted_map = require("scripts.charted_map")
 local ghost_plans = require('scripts.ghost_plans')
 local blueprints = require('scripts.blueprints')
 local construction = require('scripts.construction')
@@ -219,6 +220,7 @@ local function dispatch(request)
             position=c and c.position, players=players, surface=c and c.surface.name}
   end
   if method == "observe" then return observe(p) end
+  if method == "map" then return charted_map.observe(AICharacter.get_character(), p) end
   if method == "events" then return events(p) end
   if method == "query" then return AIQueries.run(p.name, p.params or {}) end
   if method == "check_actions" then

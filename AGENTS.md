@@ -6,7 +6,7 @@ You can be the player. No nested model, credentials or UI automation are require
 
 1. Check `python3 --version` (3.11+), `curl`, `tar`, `xz` and free space. `python3 -m unittest discover -s tests` is offline. Run `python3 server.py setup` with download permission. This fetches the official pinned headless server (~61 MiB), verifies SHA-256, packs the mod and tests in a throwaway world. If the user has a matching installation, supply `--factorio /absolute/path/to/bin/x64/factorio` instead for this and later server commands. Don't replace an existing player installation, bypass the checksum or open firewall ports.
 2. Expect two PASS lines. To play, run `python3 server.py agent` as a long-running process in this checkout. Keep its handle and log; wait for `Agent ready`. An existing `.local-game/play/saves/world.zip` resumes! Never run it just to test. Use a fresh checkout for a fresh world. The map runs even if the human isn't connected. `agent` and `play` share this world and cannot run together. If a launcher is already running, check with `python3 bot.py look` first.
-3. For a human joining locally: provide `dist/factory-partner_0.2.2.zip`, version and loopback join address. Don't install into their game profile without permission. On different computers loopback will **not** work; this release targets one machine.
+3. For a human joining locally: provide `dist/factory-partner_0.3.0.zip`, version and loopback join address. Don't install into their game profile without permission. On different computers loopback will **not** work; this release targets one machine.
 
 ## Play one useful turn
 
@@ -90,3 +90,7 @@ python3 bot.py look
 ```
 
 `watch` starts one nonblocking five-game-minute observation. Start within 10 tiles of the chosen point. It tracks the starting set of 1–64 labs and assemblers within 10 tiles. Do another job over 20 tiles away; don't wait in place. `cell_watch` in `look` retains the result until the next watch or controller shutdown. `away_seconds` counts intervals with both one-second samples outside. `crafts_away` counts recipe completions (not item quantities), `lab_seconds_away` sums active lab samples across labs, and `transfer_attempts` counts resolved Partner transfers in the area during the whole watch. Rebuilt machines aren't added; check `layout_changed` and `interrupted`. Changing recipe can lose a sample. This is evidence of concurrent work, not proof of item provenance or of no human help. Compare `production` for surface-wide consumption. Don't escalate a backed-up line without checking demand.
+
+## Spatial tools (0.3.0)
+
+In agent mode use `python3 bot.py map --radius 2 --svg overview.svg` for a bounded [map](docs-map.md). A blank area is unknown, not safe. For repeatable layouts and small-pole routing use the [Python client and preflight guide](docs-build.md). Inspect uncertain outcomes before retrying.

@@ -44,8 +44,8 @@ class Game:
 
     def start(self, label):
         info = self.call("ping")
-        if info.get("mod_version") != "0.2.2":
-            raise RuntimeError("Expected factory-partner 0.2.2")
+        if info.get("mod_version") != "0.3.0":
+            raise RuntimeError("Expected factory-partner 0.3.0")
         self.world = self.call("enable", enabled=True, label=label)["world_id"]
 
     def stop(self):
